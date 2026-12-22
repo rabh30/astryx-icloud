@@ -635,3 +635,16 @@ def test_free_up_drive_takes_only_files_saved_on_this_pc(synced, tmp_path):
     _wait_delete(synced)
     left = {e.name for e in synced.planner.drive_list("Work/Archive")}
     assert len(left) == 4 and not {e.name for e in saved} & left
+
+
+def test_viewer_plays_a_live_photos_motion(synced):
+    aid = synced.db.scalar("SELECT id FROM assets WHERE subtype='live' AND hidden=0 AND deleted=0 LIMIT 1")
+    r = _open_media(synced, aid + "#live")
+    data = Path(r["path"]).read_bytes()
+    assert r["kind"] == "motion" and r["path"].endswith("-live.mp4") and data[4:8] == b"ftyp"
+    # The still is kept apart from the motion.
+    assert _open_media(synced, aid)["path"].endswith(".jpg")
+    plain = _first(synced, "photo")
+    if synced.db.scalar("SELECT subtype FROM assets WHERE id=?", (plain,)) != "live":
+        with pytest.raises(BackendError):
+            synced.media_open(plain + "#live")

@@ -455,6 +455,10 @@ class ICloudBackend(Backend):
         med = versions.get("medium") or {}
         preview = (Resource("preview", med.get("filename") or ("preview.mp4" if is_video else "preview.jpg"),
                             int(med.get("size") or 0), med.get("url")) if med.get("url") else None)
+        # A Live Photo's motion as H.264, the version iCloud.com plays (the original is often HEVC).
+        mv = {} if is_video else (versions.get("medium_video") or versions.get("thumb_video") or {})
+        motion = (Resource("motion", mv.get("filename") or "motion.mp4", int(mv.get("size") or 0), mv.get("url"))
+                  if mv.get("url") else None)
         try:
             favorite = bool(p.asset_record and _field(p.asset_record, "isFavorite"))
             hidden = bool(_field(p.asset_record, "isHidden"))
@@ -473,7 +477,7 @@ class ICloudBackend(Backend):
                      size=int(p.size or orig.get("size") or 0), created=_ts(p.asset_date), added=_ts(p.added_date),
                      width=int(w or 0), height=int(h or 0), favorite=favorite, hidden=hidden, deleted=deleted,
                      duration=duration, subtype=sub, resources=resources, thumb_url=thumb.get("url"),
-                     preview=preview)
+                     preview=preview, motion=motion)
 
     def count_library(self) -> int:
         try:

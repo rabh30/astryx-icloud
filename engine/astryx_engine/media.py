@@ -5,6 +5,10 @@ at most 2560 px, made from the copy already on this PC when there is one) or a p
 (iCloud's medium version). Files live in a small cache in the app's data folder, which is the only
 place the interface may read from; the oldest are removed once it passes its size limit.
 
+A Live Photo's motion is opened separately, with the id "<asset id>#live": it is iCloud's playable
+version of the clip (the original is often HEVC, which Windows may not play), or the original when
+that is all iCloud has.
+
 Work happens in the background: open() answers at once, and media.progress / media.ready /
 media.failed events follow.
 """
@@ -44,9 +48,14 @@ class MediaCache:
         self._lock = threading.Lock()
 
     # ---- paths -----------------------------------------------------------
+    @staticmethod
+    def _base(asset_id: str) -> str:
+        real, _, part = asset_id.partition("#")
+        return _safe(real) + ("-live" if part == "live" else "")
+
     def _cached(self, asset_id: str) -> Path | None:
         for ext in (".jpg", ".mp4", ".mov", ".m4v", ".webm"):
-            p = self.folder / f"{_safe(asset_id)}{ext}"
+            p = self.folder / f"{self._base(asset_id)}{ext}"
             if p.is_file():
                 return p
         return None
@@ -61,10 +70,17 @@ class MediaCache:
 
     # ---- public ----------------------------------------------------------
     def open(self, asset_id: str) -> dict[str, Any]:
-        row = self.db.one("SELECT kind, filename, size FROM assets WHERE id=?", (asset_id,))
+        real, _, part = asset_id.partition("#")
+        row = self.db.one("SELECT kind, subtype, filename, size FROM assets WHERE id=?", (real,))
         if row is None:
             raise BackendError("missing", "This item isn't in your library any more.")
-        local = self.local_original(asset_id)
+        if part == "live":
+            if row["subtype"] != "live":
+                raise BackendError("not_live", "This isn't a Live Photo.")
+            row = {"kind": "motion"}
+            local = None
+        else:
+            local = self.local_original(asset_id)
         hit = self._cached(asset_id)
         if hit is not None:
             try:
@@ -111,10 +127,18 @@ class MediaCache:
 
     def _pick(self, asset_id: str, kind: str) -> Resource:
         backend: Backend = self._backend()
-        fresh = backend.refresh_assets([asset_id])
-        asset = fresh.get(asset_id)
+        real = asset_id.partition("#")[0]
+        fresh = backend.refresh_assets([real])
+        asset = fresh.get(real)
         if asset is None:
             raise BackendError("missing", "iCloud didn't send this item. It may have been deleted.")
+        if kind == "motion":
+            if asset.motion is not None and asset.motion.url:
+                return asset.motion
+            live = asset.resources.get("live")
+            if live is not None and live.url and live.size <= ORIGINAL_FALLBACK_MAX:
+                return live
+            raise BackendError("no_preview", "iCloud has no playable version of this Live Photo's motion.")
         if asset.preview is not None and asset.preview.url:
             return asset.preview
         original = asset.resources.get("original")
@@ -126,7 +150,7 @@ class MediaCache:
     def _fetch(self, asset_id: str, kind: str) -> Path:
         backend: Backend = self._backend()
         res = self._pick(asset_id, kind)
-        dl = backend.open_resource(asset_id, res)
+        dl = backend.open_resource(asset_id.partition("#")[0], res)
         chunks: list[bytes] = []
         got, last = 0, 0.0
         try:
@@ -144,7 +168,7 @@ class MediaCache:
         if kind == "photo":
             return self._display_copy(asset_id, data)
         ext = Path(res.filename).suffix.lower()
-        path = self.folder / f"{_safe(asset_id)}{ext if ext in SHOWABLE_VIDEO else '.mp4'}"
+        path = self.folder / f"{self._base(asset_id)}{ext if ext in SHOWABLE_VIDEO else '.mp4'}"
         tmp = path.with_suffix(path.suffix + ".part")
         tmp.write_bytes(data)
         tmp.replace(path)

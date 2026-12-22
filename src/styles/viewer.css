@@ -305,3 +305,20 @@ video.mv-full { background: #000; }
 .vw-sk .sk-glow { inset: -10px; background: radial-gradient(circle at 50% 40%, #ff8a6b, #5b3a6e 70%); filter: blur(10px) brightness(.7); }
 .vw-sk[data-k="ambient"] .sk-pic { top: 12%; bottom: 36%; border-radius: 4px; }
 .vw-sk .sk-btn { left: 42%; right: 42%; bottom: 7px; height: 8px; border-radius: 4px; background: #fff; }
+
+/* Live Photo motion over the still, and the LIVE badge (top left, as on iPhone) */
+.mv-live { background: transparent; pointer-events: auto; cursor: default; }
+.mv-live[data-on="false"] { opacity: 0; transition: opacity .35s ease; }
+.mv-live-badge {
+  position: absolute; left: 10px; top: 10px; z-index: 3; display: inline-flex; align-items: center; gap: 4px;
+  height: 24px; padding: 0 9px 0 7px; border: 0; border-radius: 12px; cursor: pointer;
+  font: 600 11px/1 var(--font-body, system-ui), system-ui, sans-serif; letter-spacing: .04em;
+  color: #fff; background: rgba(0, 0, 0, .38); backdrop-filter: blur(14px) saturate(1.4);
+  transition: background .15s ease, opacity .2s ease;
+}
+.mv-live-badge:hover:not(:disabled), .mv-live-badge[data-playing="true"] { background: rgba(0, 0, 0, .58); }
+.mv-live-badge[data-playing="true"] svg { animation: mv-live-spin 2.4s linear infinite; }
+.mv-live-badge:disabled { opacity: .55; cursor: default; }
+.mv-live-badge[data-state="failed"] { display: none; }
+@keyframes mv-live-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mv-live-badge[data-playing="true"] svg { animation: none; } }

@@ -63,6 +63,8 @@ class Asset:
     # A medium-size version for viewing in the app (iCloud's resJPEGMed / resVidMed). Never downloaded
     # as part of a job and not saved in the index: its link is fetched fresh when someone opens the item.
     preview: Resource | None = None
+    # A Live Photo's motion in a format the viewer can play (iCloud's medium video); not stored in the index.
+    motion: Resource | None = None
 
 
 @dataclass

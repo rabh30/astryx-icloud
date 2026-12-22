@@ -266,6 +266,7 @@ function Media({ v, radius = 0, shadow, onClick, anim = "pop" }: {
               if (el.videoWidth) setNat({ id: item.id, ar: el.videoWidth / el.videoHeight });
             }} onClick={(e) => { if (!onClick) { e.stopPropagation(); ctl.toggle(); } }} />
         )}
+        {full && !v.video && item.subtype === "live" && <LiveMotion id={item.id} />}
         {media.state === "loading" && <Loading progress={media.progress} video={v.video} />}
         {media.state === "failed" && (
           <div className="mv-failed" role="alert">
@@ -275,6 +276,73 @@ function Media({ v, radius = 0, shadow, onClick, anim = "pop" }: {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * A Live Photo's motion, laid over the still. As on iPhone it plays once when the photo opens, and
+ * again while the pointer is on the LIVE badge, while the photo is held down, or on L. Sound follows
+ * the viewer's mute setting.
+ */
+function LiveMotion({ id }: { id: string }) {
+  const motion = useMedia(`${id}#live`);
+  const ref = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const autoplayed = useRef(false);
+  const holdTimer = useRef(0);
+  const src = motion.state === "ready" ? motion.src : undefined;
+
+  const play = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.muted = localStorage.getItem("astryx.viewer.muted") === "1";
+    el.volume = Math.min(1, Math.max(0, Number(localStorage.getItem("astryx.viewer.volume") ?? "1") || 0));
+    el.currentTime = 0;
+    setPlaying(true);
+    void el.play().catch(() => {
+      // Autoplay with sound can be refused; play silently instead.
+      el.muted = true;
+      void el.play().catch(() => setPlaying(false));
+    });
+  }, []);
+  const stop = useCallback(() => {
+    ref.current?.pause();
+    setPlaying(false);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.defaultPrevented) {
+        e.preventDefault();
+        play();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); window.clearTimeout(holdTimer.current); };
+  }, [play]);
+
+  return (
+    <>
+      {src && (
+        <video ref={ref} className="mv-full mv-live" src={src} playsInline preload="auto" data-on={playing} aria-hidden
+          onCanPlay={() => { if (!autoplayed.current) { autoplayed.current = true; play(); } }}
+          onEnded={() => setPlaying(false)}
+          onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); holdTimer.current = window.setTimeout(play, 180); } }}
+          onPointerUp={() => { window.clearTimeout(holdTimer.current); }}
+          onPointerLeave={() => { window.clearTimeout(holdTimer.current); }} />
+      )}
+      <button type="button" className="mv-live-badge" data-playing={playing} data-state={motion.state}
+        aria-label={playing ? "Playing Live Photo" : "Play Live Photo (L)"} title="Play Live Photo (L)"
+        disabled={!src} onPointerEnter={() => { if (src) play(); }} onPointerLeave={stop}
+        onClick={(e) => { e.stopPropagation(); if (src) play(); }}>
+        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden>
+          <circle cx="10" cy="10" r="2.6" fill="currentColor" />
+          <circle cx="10" cy="10" r="5.4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          <circle cx="10" cy="10" r="8.4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="1.4 2.2" />
+        </svg>
+        LIVE
+      </button>
+    </>
   );
 }
 
