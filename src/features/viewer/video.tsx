@@ -316,7 +316,7 @@ export function Scrubber({ ctl, src, variant = "line", rail, fill, height = 4, k
   };
 
   const w = ref.current?.clientWidth ?? 0;
-  const bubbleW = 168;
+  const bubbleW = 84;
   const left = hover ? Math.max(bubbleW / 2, Math.min(w - bubbleW / 2, hover.x)) : 0;
   return (
     <div

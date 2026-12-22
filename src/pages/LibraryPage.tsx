@@ -11,7 +11,7 @@ import { windowsHello } from "../lib/native";
 import type { Section } from "../lib/types";
 import { useApp } from "../store/app";
 
-const SIZES = [48, 68, 92, 124];
+const SIZES = [96, 136, 184, 248];
 const FILTERS = [
   { value: "all", label: "All", icon: <Images aria-hidden /> },
   { value: "photo", label: "Photos", icon: <Image aria-hidden /> },
@@ -128,7 +128,7 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
       </div>
 
       <div className="grid-wrap">
-        <PhotoGrid scope={scope} kind={kind} search={search} fresh={fresh} tile={SIZES[zoom] ?? 68} onVisibleYm={setVisibleYm} handleRef={grid} />
+        <PhotoGrid scope={scope} kind={kind} search={search} fresh={fresh} tile={SIZES[zoom] ?? 136} onVisibleYm={setVisibleYm} handleRef={grid} />
         {years.length > 1 && (
           <nav className="scrubber" aria-label="Jump to year">
             {years.map(([y, ym]) => (
