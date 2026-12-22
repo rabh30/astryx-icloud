@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "astryx-engine"
+version = "1.2.0"
+description = "Download engine for Astryx: indexes an iCloud library and downloads it in original quality."
+requires-python = ">=3.12"
+dependencies = [
+  "pyicloud>=2026.12.4",
+  "requests>=2.32",
+  "pillow>=11",
+  "pillow-heif>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyinstaller>=6.10"]
+
+[project.scripts]
+astryx-engine = "astryx_engine.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["astryx_engine*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

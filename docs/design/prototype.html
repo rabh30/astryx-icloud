@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astryx for iCloud — Clickable Prototype</title>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --accent:#007AFF; --accent-soft:rgba(0,122,255,.14); --accent-tint:rgba(0,122,255,.10);
+  --green:#34C759; --orange:#FF9500; --red:#FF3B30; --purple:#AF52DE; --teal:#30B0C7; --pink:#FF2D55; --indigo:#5856D6; --yellow:#FFCC00; --gray:#8E8E93;
+  --page:#dde1e8; --win:#ffffff; --content:#fbfbfd; --sidebar:rgba(240,240,245,.88); --toolbar:rgba(251,251,253,.8);
+  --text:#1d1d1f; --text2:#6e6e73; --text3:#a1a1a6; --sep:rgba(60,60,67,.14); --sep2:rgba(60,60,67,.08);
+  --fill:rgba(118,118,128,.12); --fill2:rgba(118,118,128,.07); --fill3:rgba(118,118,128,.2);
+  --card:#ffffff; --card2:#f5f5f7; --segon:#ffffff; --shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(0,0,0,.05);
+  --sheet:#ffffff; --rowalt:rgba(118,118,128,.045); --glass:rgba(255,255,255,.72);
+}
+[data-theme=dark]{
+  --accent:#0A84FF; --accent-soft:rgba(10,132,255,.25); --accent-tint:rgba(10,132,255,.16);
+  --green:#30D158; --orange:#FF9F0A; --red:#FF453A; --purple:#BF5AF2; --teal:#40C8E0; --pink:#FF375F; --indigo:#5E5CE6;
+  --page:#0d0e11; --win:#1e1e20; --content:#1e1e20; --sidebar:rgba(42,42,46,.86); --toolbar:rgba(30,30,32,.8);
+  --text:#f5f5f7; --text2:#a1a1a6; --text3:#6e6e73; --sep:rgba(84,84,88,.6); --sep2:rgba(84,84,88,.32);
+  --fill:rgba(118,118,128,.24); --fill2:rgba(118,118,128,.14); --fill3:rgba(118,118,128,.34);
+  --card:#2a2a2d; --card2:#242426; --segon:#636366; --shadow:0 1px 2px rgba(0,0,0,.3);
+  --sheet:#2a2a2d; --rowalt:rgba(255,255,255,.025); --glass:rgba(44,44,48,.72);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);font-size:13px;color:var(--text);background:var(--page);-webkit-font-smoothing:antialiased;letter-spacing:-.005em;transition:background .3s}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--accent);cursor:pointer;text-decoration:none}
+a:hover{text-decoration:underline}
+.ic{flex:none;display:inline-block;vertical-align:middle}
+.muted{color:var(--text2)} .sm{font-size:12px} .xs{font-size:11px}
+.spacer{flex:1}
+
+/* ---------- prototype frame ---------- */
+.proto-bar{height:54px;display:flex;align-items:center;gap:14px;padding:0 22px}
+.proto-brand{display:flex;align-items:center;gap:10px;font-size:14px}
+.proto-brand .muted{font-size:12.5px}
+.proto-actions{margin-left:auto;display:flex;gap:10px;align-items:center}
+.pbtn{height:28px;padding:0 12px;border-radius:8px;border:.5px solid var(--sep);background:var(--card);font-size:12.5px;font-weight:500;box-shadow:0 1px 1px rgba(0,0,0,.04)}
+.pbtn:hover{background:var(--card2)}
+.pbtn.on{background:var(--accent);color:#fff;border-color:transparent}
+.stage{display:grid;grid-template-columns:240px minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr);gap:18px;padding:0 20px 20px;height:calc(100vh - 54px)}
+.stage.noexp{grid-template-columns:240px minmax(0,1fr)}
+.stage.noexp .guide-right{display:none}
+.guide{background:var(--glass);backdrop-filter:blur(20px);border-radius:14px;border:.5px solid var(--sep);overflow:auto;padding:16px}
+.guide h4{margin:2px 4px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);font-weight:600}
+.plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.plist li{display:flex;gap:10px;padding:7px 8px;border-radius:9px;cursor:pointer;align-items:flex-start}
+.plist li:hover{background:var(--fill2)}
+.plist li.on{background:var(--accent);color:#fff}
+.plist li.on .pd{color:rgba(255,255,255,.8)}
+.plist li.on .pn{background:rgba(255,255,255,.25);color:#fff}
+.pn{width:20px;height:20px;border-radius:6px;background:var(--fill);font-size:11px;font-weight:600;display:grid;place-items:center;flex:none;margin-top:1px}
+.pt{font-weight:600;font-size:13px}
+.pd{font-size:11.5px;color:var(--text2);line-height:1.35;margin-top:1px}
+.flow{margin-top:16px;padding:12px;border-radius:10px;background:var(--fill2);font-size:11.5px;line-height:1.7;color:var(--text2)}
+.flow b{color:var(--text)}
+.keys{margin-top:12px;font-size:11.5px;color:var(--text2);line-height:1.8;padding:0 4px}
+kbd{font-family:inherit;font-size:10.5px;padding:1px 5px;border-radius:4px;background:var(--card);border:.5px solid var(--sep);box-shadow:0 1px 0 var(--sep)}
+.exp .ex-num{font-size:11px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+.exp h2{font-size:22px;letter-spacing:-.02em;margin:4px 0 8px}
+.exp p.lead{font-size:13.5px;line-height:1.5;color:var(--text);margin:0 0 14px}
+.exp h5{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);margin:16px 0 8px}
+.exp ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+.exp li{display:flex;gap:8px;line-height:1.45;font-size:12.5px}
+.exp li .ic{color:var(--green);margin-top:1px}
+.exp .try li .ic{color:var(--accent)}
+.exp .hood{font-size:12px;line-height:1.5;padding:10px 12px;border-radius:10px;background:var(--fill2);color:var(--text2)}
+.exp .hood b{color:var(--text)}
+.exp .navrow{display:flex;gap:8px;margin-top:18px}
+.exp .navrow .pbtn{flex:1}
+
+/* ---------- window ---------- */
+.stage-center{min-width:0;display:flex}
+.window{flex:1;min-width:0;min-height:600px;border-radius:12px;overflow:hidden;position:relative;background:var(--win);box-shadow:0 30px 80px rgba(0,0,0,.22),0 0 0 .5px rgba(0,0,0,.18);display:flex;flex-direction:column}
+[data-theme=dark] .window{box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.12)}
+.titlebar{height:34px;flex:none;display:flex;align-items:center;padding-left:14px;background:var(--sidebar);border-bottom:.5px solid var(--sep2);font-size:12px;color:var(--text2);user-select:none}
+.tb-title{display:flex;gap:8px;align-items:center;font-weight:500}
+.caption{margin-left:auto;display:flex;height:100%}
+.caption span{width:46px;display:grid;place-items:center;font-size:11px;color:var(--text2)}
+.caption span:hover{background:var(--fill)}
+.caption span.close:hover{background:#e81123;color:#fff}
+.app{flex:1;min-height:0;position:relative}
+.appicon{width:22px;height:22px;border-radius:6px;background:linear-gradient(160deg,#5AC8FA,#007AFF 60%,#5856D6);display:grid;place-items:center;color:#fff;flex:none;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.3)}
+.appicon.lg{width:76px;height:76px;border-radius:19px;margin:0 auto 18px;box-shadow:0 10px 30px rgba(0,122,255,.35),inset 0 0 0 .5px rgba(255,255,255,.35)}
+
+/* ---------- controls ---------- */
+.btn{height:28px;padding:0 12px;border-radius:7px;border:0;background:var(--fill);font-size:13px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;transition:filter .15s,background .15s}
+.btn:hover{background:var(--fill3)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--red)}
+.btn.lg{height:38px;border-radius:10px;padding:0 20px;font-size:14px}
+.btn.block{width:100%}
+.btn.plain{background:transparent}
+.btn.plain:hover{background:var(--fill2)}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn.icon{width:28px;padding:0}
+.link{border:0;background:none;color:var(--accent);font-weight:500;padding:0;font-size:13px}
+.seg{display:inline-flex;background:var(--fill);border-radius:8px;padding:2px;gap:0;flex:none}
+.seg button{border:0;background:transparent;height:24px;padding:0 12px;border-radius:6px;font-size:12.5px;font-weight:500;color:var(--text);transition:background .15s}
+.seg button.on{background:var(--segon);box-shadow:0 1px 2px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.04)}
+.switch{position:relative;width:40px;height:24px;flex:none;display:inline-block}
+.switch input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:12px;background:var(--fill3);transition:background .2s}
+.switch i::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2),0 0 0 .5px rgba(0,0,0,.04);transition:transform .22s cubic-bezier(.3,1.3,.5,1)}
+.switch input:checked+i{background:var(--green)}
+.switch input:checked+i::after{transform:translateX(16px)}
+.switch input:disabled+i{opacity:.5}
+.select{height:26px;border-radius:7px;border:.5px solid var(--sep);background:var(--card);padding:0 8px;font:inherit;font-size:12.5px;color:var(--text);box-shadow:0 1px 1px rgba(0,0,0,.04)}
+.tf{width:100%;height:38px;border-radius:9px;border:.5px solid var(--sep);background:var(--card);padding:0 12px;font:inherit;font-size:14px;color:var(--text);outline:none;transition:box-shadow .15s,border-color .15s}
+.tf:focus{box-shadow:0 0 0 3.5px var(--accent-soft);border-color:var(--accent)}
+.tf.sm{height:28px;font-size:13px;border-radius:7px}
+.search{position:relative;width:200px}
+.search .ic{position:absolute;left:8px;top:7px;color:var(--text2)}
+.search input{padding-left:28px;background:var(--fill2);border-color:transparent}
+.cb{width:16px;height:16px;border-radius:4.5px;border:1px solid var(--text3);background:var(--card);display:inline-grid;place-items:center;color:#fff;flex:none;cursor:pointer;transition:background .12s}
+.cb.on{background:var(--accent);border-color:var(--accent)}
+.cb.mixed{background:var(--accent);border-color:var(--accent)}
+.cb.implied{background:var(--accent);border-color:var(--accent);opacity:.45}
+.stepper{display:inline-flex;align-items:center;border-radius:7px;background:var(--fill);height:26px}
+.stepper button{border:0;background:none;width:26px;height:26px;font-size:15px;color:var(--text)}
+.stepper span{min-width:26px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:10px;font-size:11px;font-weight:600;background:var(--fill);color:var(--text2)}
+.pill.green{background:rgba(52,199,89,.15);color:#1f9d45}
+.pill.orange{background:rgba(255,149,0,.15);color:#c46f00}
+.pill.red{background:rgba(255,59,48,.13);color:#d70015}
+.pill.blue{background:var(--accent-tint);color:var(--accent)}
+[data-theme=dark] .pill.green{color:var(--green)} [data-theme=dark] .pill.orange{color:var(--orange)} [data-theme=dark] .pill.red{color:var(--red)}
+.spin{width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:rot .8s linear infinite;display:inline-block}
+.spin.dark{border-color:var(--fill3);border-top-color:var(--accent)}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+/* ---------- auth ---------- */
+.auth{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;background:var(--content)}
+.auth-bg{position:absolute;inset:-25%;background:radial-gradient(35% 45% at 22% 30%,rgba(10,132,255,.5),transparent 70%),radial-gradient(35% 45% at 80% 22%,rgba(175,82,222,.42),transparent 70%),radial-gradient(45% 45% at 62% 85%,rgba(48,176,199,.42),transparent 70%);filter:blur(40px);animation:drift 16s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(4%,-3%) rotate(8deg) scale(1.05)}}
+.auth-card{position:relative;width:370px;padding:34px 32px 24px;border-radius:22px;background:var(--glass);backdrop-filter:blur(30px) saturate(1.7);-webkit-backdrop-filter:blur(30px) saturate(1.7);box-shadow:0 20px 60px rgba(0,0,0,.18),0 0 0 .5px var(--sep);text-align:center}
+.auth-card h1{font-size:24px;letter-spacing:-.025em;margin:0 0 6px}
+.auth-card .sub{font-size:13.5px;line-height:1.45;color:var(--text2);margin:0 0 22px}
+.fgroup{border-radius:11px;border:.5px solid var(--sep);background:var(--card);overflow:hidden;margin-bottom:12px;text-align:left}
+.fgroup .tf{border:0;border-radius:0;background:transparent;height:44px}
+.fgroup .tf:focus{box-shadow:inset 0 0 0 2px var(--accent)}
+.fgroup .row+.row{border-top:.5px solid var(--sep)}
+.fgroup .row{display:flex;align-items:center}
+.go-btn{width:28px;height:28px;border-radius:50%;border:1.5px solid var(--text3);background:none;display:grid;place-items:center;margin-right:8px;color:var(--text2)}
+.go-btn:hover{border-color:var(--accent);color:var(--accent)}
+.chkrow{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:4px 2px 18px;color:var(--text);cursor:pointer;user-select:none}
+.auth-note{display:flex;gap:8px;text-align:left;font-size:11.5px;line-height:1.45;color:var(--text2);margin-top:16px;padding:10px 12px;border-radius:10px;background:var(--fill2)}
+.auth-note .ic{margin-top:1px;color:var(--green)}
+.auth-links{margin-top:14px;font-size:12px;display:flex;gap:8px;justify-content:center;color:var(--text3)}
+.adp{margin-top:12px;text-align:left;font-size:12px;line-height:1.5;padding:12px;border-radius:10px;background:rgba(255,149,0,.12);color:var(--text)}
+.adp b{display:block;margin-bottom:4px}
+.auth-foot{position:absolute;bottom:14px;font-size:11px;color:var(--text3)}
+.code{display:flex;gap:8px;justify-content:center;margin:4px 0 10px}
+.code input{width:44px;height:56px;border-radius:11px;border:.5px solid var(--sep);background:var(--card);text-align:center;font-size:24px;font-weight:600;color:var(--text);outline:none;font-family:inherit}
+.code input:focus{box-shadow:0 0 0 3.5px var(--accent-soft);border-color:var(--accent)}
+.code .gap{width:8px}
+.bigicon{width:64px;height:64px;border-radius:50%;background:var(--accent-tint);color:var(--accent);display:grid;place-items:center;margin:0 auto 16px}
+
+/* ---------- shell ---------- */
+.shell{display:flex;height:100%}
+.sidebar{width:228px;flex:none;background:var(--sidebar);backdrop-filter:blur(30px);border-right:.5px solid var(--sep);display:flex;flex-direction:column;padding:8px 8px 10px;user-select:none;transition:width .25s cubic-bezier(.2,.9,.3,1)}
+.sb-top{display:flex;align-items:center;height:32px;padding:0 4px;margin-bottom:2px}
+.sb-toggle{width:30px;height:28px;border:0;border-radius:7px;background:none;color:var(--accent);display:grid;place-items:center}
+.sb-toggle:hover{background:var(--fill2)}
+.sb-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;margin:0 -4px;padding:0 4px;scrollbar-width:thin}
+.nav-sec{font-size:12px;font-weight:700;color:var(--text2);margin:14px 8px 3px}
+.nav-item{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px 0 2px;border-radius:7px;cursor:pointer;font-size:13px;color:var(--text);white-space:nowrap}
+.nav-item .ic{color:var(--accent)}
+.nav-item:hover{background:var(--fill2)}
+.nav-item.on{background:var(--fill3);font-weight:500}
+.nav-item .nl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.nav-item .meta{margin-left:auto;font-size:11.5px;color:var(--text3);font-variant-numeric:tabular-nums;display:flex}
+.nav-item .meta .ic{color:var(--text3)}
+.nav-item .badge{margin-left:auto;font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:9px;background:var(--accent);color:#fff;font-variant-numeric:tabular-nums}
+.disc,.disc-sp{width:14px;height:20px;flex:none;display:grid;place-items:center;color:var(--text3);border-radius:4px}
+.disc:hover{color:var(--text);background:var(--fill2)}
+.disc .ic{color:inherit;transition:transform .2s}
+.disc.open .ic{transform:rotate(90deg)}
+.nav-item.sub{height:28px;padding-left:24px;font-size:12.5px}
+.nav-item .mini{width:18px;height:18px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1)}
+.nav-kids{overflow:hidden;animation:kidsIn .22s ease-out}
+@keyframes kidsIn{from{opacity:0;transform:translateY(-4px)}}
+.sidebar.collapsed{width:60px}
+.sidebar.collapsed .nl,.sidebar.collapsed .meta,.sidebar.collapsed .badge,.sidebar.collapsed .nav-sec,.sidebar.collapsed .disc,.sidebar.collapsed .disc-sp,.sidebar.collapsed .nav-kids,.sidebar.collapsed .sb-store,.sidebar.collapsed .acct>div:last-child{display:none}
+.sidebar.collapsed .nav-item{justify-content:center;padding:0}
+.sidebar.collapsed .nav-sec+.nav-item,.sidebar.collapsed .sec-gap{margin-top:12px}
+.sidebar.collapsed .sb-top{justify-content:center;padding:0}
+.sidebar.collapsed .acct{justify-content:center}
+.sb-store{margin:8px 4px 10px;padding:10px;border-radius:10px;background:var(--fill2);font-size:11.5px;color:var(--text2)}
+.sb-store .bar{height:5px;border-radius:3px;background:var(--fill3);overflow:hidden;margin:7px 0 0;display:flex}
+.acct{display:flex;align-items:center;gap:9px;padding:6px;border-radius:9px;cursor:pointer}
+.acct:hover{background:var(--fill2)}
+.avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(160deg,#a1a1a6,#6e6e73);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
+.acct .n{font-size:12.5px;font-weight:500}
+.acct .e{font-size:11px;color:var(--text2)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--content)}
+.toolbar{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:.5px solid var(--sep2);background:var(--toolbar);backdrop-filter:blur(20px);z-index:5}
+.tb-h{display:flex;flex-direction:column;min-width:0;margin-right:auto}
+.tb-h{overflow:hidden}
+.tb-h b{font-size:15px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-h span{font-size:11.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.content{flex:1;overflow:auto;position:relative;--tile:120px}
+.pad{padding:20px 22px 110px}
+
+/* ---------- selection bar ---------- */
+.selbar{position:absolute;left:50%;bottom:16px;transform:translate(-50%,30px);opacity:0;pointer-events:none;transition:all .28s cubic-bezier(.2,.9,.3,1);z-index:20}
+.selbar.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+.selbar-in{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-radius:14px;background:var(--glass);backdrop-filter:blur(30px) saturate(1.8);-webkit-backdrop-filter:blur(30px) saturate(1.8);box-shadow:0 10px 40px rgba(0,0,0,.18),0 0 0 .5px var(--sep);white-space:nowrap}
+.selbar .chips2{display:flex;gap:5px;margin:0 4px}
+.selbar .chips2 .pill{background:var(--fill)}
+
+/* ---------- overview ---------- */
+.ov-hero{display:flex;gap:28px;align-items:center;padding:24px}
+.ov-hero h1{font-size:28px;letter-spacing:-.03em;margin:0}
+.card{background:var(--card);border-radius:14px;box-shadow:var(--shadow);border:.5px solid var(--sep2)}
+.card.p{padding:18px}
+.card h3{margin:0;font-size:15px;letter-spacing:-.01em}
+.stbar{height:12px;border-radius:6px;background:var(--fill);display:flex;overflow:hidden;margin:14px 0 10px;gap:2px}
+.stbar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--text2)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:14px}
+.grid3{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:14px;margin-top:14px}
+.svc{padding:16px;cursor:pointer;transition:transform .15s,box-shadow .15s;display:flex;flex-direction:column}
+.svc:hover{transform:translateY(-2px);box-shadow:0 8px 30px rgba(0,0,0,.08),0 0 0 .5px var(--sep)}
+.svc .si{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;color:#fff;margin-bottom:12px}
+.svc .big{font-size:20px;font-weight:600;letter-spacing:-.02em;margin-top:2px}
+.svc .row{display:flex;gap:6px;margin-top:14px}
+.mosaic{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;border-radius:8px;overflow:hidden;margin-top:12px}
+.mosaic i{aspect-ratio:1;display:block}
+.qa{display:flex;align-items:center;gap:12px;padding:10px 4px;border-top:.5px solid var(--sep2);cursor:pointer;border-radius:8px}
+.qa:first-of-type{border-top:0}
+.qa:hover{background:var(--fill2)}
+.qa .qi{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;flex:none}
+.qa .t{font-weight:500}
+.qa .d{font-size:11.5px;color:var(--text2)}
+.qa .ic.chev{margin-left:auto;color:var(--text3)}
+.disk{margin-top:12px}
+.disk .dl{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px}
+.dbar{height:7px;border-radius:4px;background:var(--fill);display:flex;overflow:hidden}
+.dbar i{display:block;height:100%}
+.okline{display:flex;gap:6px;align-items:center;font-size:12px;margin-top:6px}
+.banner{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;border-radius:11px;background:var(--fill2);font-size:12.5px;line-height:1.45;color:var(--text2);margin-top:14px}
+.banner .ic{margin-top:1px}
+.banner b{color:var(--text)}
+.banner.warn{background:rgba(255,149,0,.1)}
+.banner.warn .ic{color:var(--orange)}
+.banner.info .ic{color:var(--accent)}
+.banner.ok .ic{color:var(--green)}
+
+/* ---------- photos ---------- */
+.chips{display:flex;gap:6px;align-items:center;padding:10px 22px;background:var(--toolbar);backdrop-filter:blur(20px);position:sticky;top:0;z-index:4;border-bottom:.5px solid var(--sep2)}
+.chips{overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;height:26px;padding:0 11px;border-radius:13px;border:0;background:var(--fill2);font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:5px}
+.chip:hover{background:var(--fill)}
+.chip.on{background:var(--text);color:var(--content)}
+.mhead{position:sticky;top:47px;z-index:3;display:flex;align-items:center;justify-content:space-between;padding:12px 22px 8px;background:linear-gradient(var(--content) 70%,transparent)}
+.mhead b{font-size:15px;letter-spacing:-.01em}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tile),1fr));gap:2px;padding:0 22px}
+.tile{aspect-ratio:1;position:relative;cursor:pointer;overflow:hidden;border-radius:2px;user-select:none}
+.tile:hover{filter:brightness(1.05)}
+.tile .ck{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;border:1.5px solid #fff;background:rgba(0,0,0,.18);display:grid;place-items:center;color:transparent;opacity:0;transition:opacity .12s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.tile:hover .ck{opacity:1}
+.tile.sel .ck,.tile.implied .ck{opacity:1;background:var(--accent);color:#fff}
+.tile.sel::after,.tile.implied::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 3px var(--accent);background:rgba(0,122,255,.1)}
+.tile.implied::after{box-shadow:inset 0 0 0 3px rgba(0,122,255,.45)}
+.tile .bd{position:absolute;left:6px;bottom:5px;color:#fff;font-size:11px;font-weight:600;display:flex;gap:4px;align-items:center;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.tile .bd .tag{font-size:9px;letter-spacing:.04em;padding:1px 4px;border-radius:3px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px)}
+.tile .fav{position:absolute;left:6px;top:6px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.years{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.ycard{position:relative;aspect-ratio:16/10;border-radius:14px;overflow:hidden;cursor:pointer;box-shadow:var(--shadow);transition:transform .2s}
+.ycard:hover{transform:scale(1.015)}
+.ycard .mz{position:absolute;inset:0;display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:2px}
+.ycard .mz i:first-child{grid-row:span 2}
+.ycard::after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 45%,rgba(0,0,0,.55))}
+.ycard .yt{position:absolute;left:16px;bottom:12px;color:#fff;z-index:2}
+.ycard .yt b{font-size:28px;letter-spacing:-.03em;display:block;line-height:1.1}
+.ycard .yt span{font-size:12px;opacity:.9}
+.ycard .ck{position:absolute;top:12px;right:12px;z-index:2;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.2);display:grid;place-items:center;color:transparent}
+.ycard.sel{box-shadow:0 0 0 3px var(--accent),var(--shadow)}
+.ycard.sel .ck{background:var(--accent);color:#fff}
+
+/* ---------- albums ---------- */
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px 16px}
+.acard{cursor:pointer}
+.acover{position:relative;aspect-ratio:1;border-radius:11px;overflow:hidden;box-shadow:var(--shadow);transition:transform .2s;display:grid;place-items:center;color:#fff}
+.acard:hover .acover{transform:scale(1.02)}
+.acard.sel .acover{box-shadow:0 0 0 3px var(--accent),var(--shadow)}
+.acover .ck{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;border:1.5px solid #fff;background:rgba(0,0,0,.2);display:grid;place-items:center;color:transparent}
+.acard.sel .acover .ck{background:var(--accent);color:#fff}
+.acard .an{font-weight:500;margin-top:8px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acard .am{font-size:11.5px;color:var(--text2);margin-top:1px}
+
+.acard .acover .ck:hover{transform:scale(1.1)}
+.acard .open-hint{position:absolute;left:8px;bottom:8px;font-size:10.5px;font-weight:600;color:#fff;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);opacity:0;transition:opacity .15s}
+.acard:hover .open-hint{opacity:1}
+
+/* ---------- memories & links ---------- */
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.mcard{position:relative;aspect-ratio:16/10;border-radius:16px;overflow:hidden;cursor:pointer;box-shadow:var(--shadow);transition:transform .2s}
+.mcard:hover{transform:scale(1.015)}
+.mcard .mz{position:absolute;inset:0;display:grid;grid-template-columns:1.6fr 1fr;grid-template-rows:1fr 1fr;gap:2px}
+.mcard .mz i:first-child{grid-row:span 2}
+.mcard::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 30%,rgba(0,0,0,.65))}
+.mcard .mt{position:absolute;left:18px;right:18px;bottom:14px;color:#fff;z-index:2}
+.mcard .mt b{display:block;font-size:22px;letter-spacing:-.02em;line-height:1.15;text-transform:uppercase;font-weight:800}
+.mcard .mt span{font-size:12px;opacity:.9}
+.mcard .play{position:absolute;left:16px;top:14px;z-index:2;color:#fff;display:flex;gap:6px;align-items:center;font-size:11px;font-weight:600;padding:3px 9px 3px 6px;border-radius:12px;background:rgba(0,0,0,.3);backdrop-filter:blur(8px)}
+.mcard .ck{position:absolute;top:12px;right:12px;z-index:2;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.2);display:grid;place-items:center;color:transparent}
+.mcard.sel{box-shadow:0 0 0 3px var(--accent),var(--shadow)}
+.mcard.sel .ck{background:var(--accent);color:#fff}
+.lkrow{display:grid;grid-template-columns:24px 52px minmax(0,1fr) 150px 110px;gap:14px;align-items:center;padding:10px 16px;position:relative}
+.lkrow+.lkrow::before{content:'';position:absolute;top:0;left:56px;right:0;height:.5px;background:var(--sep)}
+.lkrow.exp{opacity:.55}
+.lkthumb{width:52px;height:52px;border-radius:9px;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:1px}
+.lkthumb i{display:block}
+.gate{text-align:center;padding:90px 20px;color:var(--text2)}
+.gate .bigicon{width:84px;height:84px;margin-bottom:18px;background:var(--fill2);color:var(--text2)}
+.gate h3{color:var(--text);font-size:20px;letter-spacing:-.02em;margin:0 0 6px}
+.gate p{max-width:380px;margin:0 auto 18px;line-height:1.5}
+.tile .bd .tag.red{background:rgba(255,59,48,.85)}
+
+/* ---------- batches ---------- */
+.tf.num{width:84px;text-align:right;font-variant-numeric:tabular-nums;flex:none}
+.presets{display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 12px}
+.presets .chip{height:24px;font-size:11.5px}
+.bstrip{display:flex;gap:2px;height:8px;margin:10px 0 4px}
+.bstrip i{display:block;border-radius:2px;background:var(--fill3);min-width:2px}
+.bstrip.prev i{background:var(--accent);opacity:.55}
+.bstrip.prev i:nth-child(even){opacity:.85}
+.bstrip i.done{background:var(--green)}
+.bstrip i.cur{background:var(--accent);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+.blist{max-height:210px;overflow:auto;border-top:.5px solid var(--sep)}
+.brow{display:grid;grid-template-columns:30px minmax(0,1fr) 92px 70px;gap:8px;align-items:center;padding:6px 14px;font-size:12.5px}
+.brow:nth-child(even){background:var(--rowalt)}
+.brow .bl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bn{font-size:11px;font-weight:600;color:var(--text2);font-variant-numeric:tabular-nums}
+.tbrow{display:grid;grid-template-columns:24px minmax(0,1fr) 110px 80px 150px;gap:12px;align-items:center;padding:9px 16px;position:relative;font-size:13px}
+.tbrow+.tbrow::before{content:'';position:absolute;top:0;left:52px;right:0;height:.5px;background:var(--sep)}
+.tbrow .st{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.tbrow.done .st{background:var(--green)} .tbrow.cur .st{background:var(--accent)} .tbrow.todo .st{border:1.5px solid var(--text3);color:var(--text3);font-size:10px;font-weight:600}
+.tbrow.todo{color:var(--text2)}
+.batchline{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--text2)}
+.batchline b{color:var(--text)}
+
+/* ---------- drive ---------- */
+.crumbs{display:flex;align-items:center;gap:4px;font-size:13px;min-width:0;margin-right:auto;overflow:hidden}
+.crumbs a{color:var(--text2);white-space:nowrap}
+.crumbs b{white-space:nowrap}
+.crumbs .ic{color:var(--text3)}
+.dtable{font-size:13px}
+.drow{display:grid;grid-template-columns:36px minmax(0,1fr) 150px 90px 120px;align-items:center;height:34px;padding:0 14px 0 12px}
+.drow:nth-child(even){background:var(--rowalt)}
+.drow.hd{position:sticky;top:0;height:30px;background:var(--toolbar);backdrop-filter:blur(20px);font-size:11.5px;font-weight:600;color:var(--text2);border-bottom:.5px solid var(--sep2);z-index:2}
+.drow:not(.hd):hover{background:var(--fill2)}
+.drow.sel{background:var(--accent-tint)!important}
+.dname{display:flex;align-items:center;gap:9px;min-width:0}
+.dname span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dname.folder{cursor:pointer}
+.dname.folder:hover span{color:var(--accent)}
+.dcell{color:var(--text2);font-size:12.5px;white-space:nowrap}
+.dcell.r{text-align:right;font-variant-numeric:tabular-nums;padding-right:20px}
+.fi{width:18px;height:22px;border-radius:3px;display:grid;place-items:end center;font-size:6.5px;font-weight:700;color:#fff;padding-bottom:2px;flex:none;letter-spacing:.02em}
+
+/* ---------- extras ---------- */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.lrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:.5px solid var(--sep2)}
+.lrow:first-child{border-top:0}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.na{opacity:.75}
+.na .lrow .ic{color:var(--text3)}
+
+/* ---------- sheet ---------- */
+.sheet-wrap{position:absolute;inset:0;background:rgba(0,0,0,.2);display:none;align-items:flex-start;justify-content:center;z-index:50}
+.sheet-wrap.open{display:flex}
+.sheet{margin-top:34px;width:640px;max-width:calc(100% - 40px);max-height:calc(100% - 60px);overflow:auto;background:var(--sheet);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.3),0 0 0 .5px var(--sep);animation:sheetIn .3s cubic-bezier(.2,.9,.3,1)}
+@keyframes sheetIn{from{transform:translateY(-18px) scale(.98);opacity:0}}
+.sh-h{padding:20px 22px 6px;display:flex;gap:12px;align-items:center}
+.sh-h h2{margin:0;font-size:18px;letter-spacing:-.02em}
+.sh-b{padding:8px 22px 4px}
+.sh-f{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:14px 22px 18px;border-top:.5px solid var(--sep2);margin-top:10px;position:sticky;bottom:0;background:var(--sheet)}
+.group{background:var(--card2);border-radius:11px;overflow:hidden;margin-bottom:14px}
+[data-theme=dark] .group{background:rgba(118,118,128,.12)}
+.grp-t{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);font-weight:600;margin:16px 4px 6px}
+.srow{display:flex;align-items:center;gap:12px;min-height:44px;padding:7px 14px;position:relative}
+.srow+.srow::before{content:'';position:absolute;top:0;left:14px;right:0;height:.5px;background:var(--sep)}
+.srow .lbl{flex:1;min-width:0}
+.srow .lbl .d{font-size:11.5px;color:var(--text2);margin-top:1px;line-height:1.35}
+.srow .val{color:var(--text2);font-variant-numeric:tabular-nums}
+.srow.total{font-weight:600}
+.srow .si2{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:#fff;flex:none}
+.path{font-family:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;font-size:11.5px;color:var(--text2);background:var(--fill2);padding:7px 10px;border-radius:7px;margin-top:6px;word-break:break-all}
+
+/* ---------- transfers ---------- */
+.txhero{display:flex;gap:24px;align-items:center;padding:20px 22px}
+.ring{position:relative;width:120px;height:120px;flex:none}
+.ring>svg{transform:rotate(-90deg)}
+.ring .rt{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ring .rt b{font-size:26px;letter-spacing:-.03em;font-variant-numeric:tabular-nums;display:block}
+.ring .rt span{font-size:11px;color:var(--text2)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 18px;margin-top:12px}
+.stat .k{font-size:11px;color:var(--text2);font-weight:500}
+.stat .v{font-size:16px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
+.spark{width:100%;height:44px;margin-top:12px;display:block}
+.txctl{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:12px 22px;border-top:.5px solid var(--sep2);font-size:12.5px}
+.txctl label{display:flex;align-items:center;gap:8px;color:var(--text2)}
+.txsec h3{font-size:13px;margin:22px 4px 8px;display:flex;gap:8px;align-items:center}
+.txsec h3 .pill{font-weight:600}
+.frow{display:grid;grid-template-columns:36px minmax(0,1fr) 220px 84px 60px;gap:12px;align-items:center;padding:8px 14px;position:relative}
+.frow+.frow::before{content:'';position:absolute;top:0;left:62px;right:0;height:.5px;background:var(--sep)}
+.fthumb{width:36px;height:36px;border-radius:6px;display:grid;place-items:center}
+.fn{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs{font-size:11.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pbar{height:5px;border-radius:3px;background:var(--fill);overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--accent);border-radius:3px;transition:width .4s linear}
+.pbar.paused i{background:var(--gray)}
+.pbar.fail i{background:var(--red)}
+.fsp{font-size:11.5px;color:var(--text2);text-align:right;font-variant-numeric:tabular-nums}
+.facts{display:flex;gap:2px;justify-content:flex-end}
+.facts button{width:26px;height:26px;border-radius:50%;border:0;background:var(--fill2);display:grid;place-items:center;color:var(--text2)}
+.facts button:hover{background:var(--fill);color:var(--text)}
+.empty{text-align:center;padding:70px 20px;color:var(--text2)}
+.empty .bigicon{margin-bottom:14px}
+.empty h3{color:var(--text);font-size:17px;margin:0 0 6px}
+
+/* ---------- history ---------- */
+.htable .hrow{display:grid;grid-template-columns:150px minmax(0,1fr) 90px 90px 80px 130px 20px;gap:12px;align-items:center;padding:0 16px;height:46px;cursor:pointer;position:relative}
+.htable .hrow+.hrow::before{content:'';position:absolute;top:0;left:16px;right:0;height:.5px;background:var(--sep)}
+.htable .hrow:not(.hd):hover{background:var(--fill2)}
+.htable .hd{height:32px;font-size:11.5px;font-weight:600;color:var(--text2);cursor:default}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 14px}
+.kpi{padding:12px;border-radius:11px;background:var(--card2)}
+[data-theme=dark] .kpi{background:rgba(118,118,128,.12)}
+.kpi .v{font-size:20px;font-weight:600;letter-spacing:-.02em;margin-top:3px}
+.kpi .k{font-size:11.5px;color:var(--text2);display:flex;gap:5px;align-items:center}
+
+/* ---------- settings ---------- */
+.stabs{display:flex;gap:4px;justify-content:center;padding:10px 0 4px;border-bottom:.5px solid var(--sep2);background:var(--toolbar);position:sticky;top:0;z-index:3}
+.stab{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 12px;border-radius:8px;border:0;background:none;font-size:11.5px;color:var(--text2);min-width:72px}
+.stab .ic{color:var(--text2)}
+.stab:hover{background:var(--fill2)}
+.stab.on{background:var(--fill);color:var(--text)}
+.stab.on .ic{color:var(--accent)}
+.sbody{max-width:640px;margin:0 auto;padding:10px 22px 60px}
+
+/* ---------- toasts ---------- */
+.toasts{position:absolute;top:44px;left:50%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{display:flex;gap:9px;align-items:center;padding:9px 16px 9px 12px;border-radius:12px;background:var(--glass);backdrop-filter:blur(30px) saturate(1.8);-webkit-backdrop-filter:blur(30px) saturate(1.8);box-shadow:0 10px 30px rgba(0,0,0,.15),0 0 0 .5px var(--sep);font-size:12.5px;font-weight:500;animation:tin .35s cubic-bezier(.2,1.2,.4,1);max-width:520px}
+.toast .ic{color:var(--accent)}
+.toast.ok .ic{color:var(--green)}
+.toast.warn .ic{color:var(--orange)}
+.toast.out{opacity:0;transform:translateY(-8px);transition:all .3s}
+@keyframes tin{from{opacity:0;transform:translateY(-12px) scale(.96)}}
+
+.main{container-type:inline-size}
+.ov-hero h1{white-space:nowrap}
+@container (max-width:900px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.frow{grid-template-columns:36px minmax(0,1fr) 120px 70px 60px}.htable .hrow{grid-template-columns:110px minmax(0,1fr) 70px 70px 110px 16px}.htable .hrow>span:nth-child(5){display:none}.drow{grid-template-columns:36px minmax(0,1fr) 90px 100px}.drow>span:nth-child(5){display:none}}
+@container (max-width:700px){.toolbar input[type=range],.chips .xs,.toolbar .search{display:none}.mhead span.sm{display:none}.ov-hero{flex-direction:column;align-items:stretch}.ov-hero>div:last-child{border-left:0;padding-left:0}.two{grid-template-columns:1fr}.selbar .chips2{display:none}.drow>span:nth-child(3){display:none}.drow{grid-template-columns:36px minmax(0,1fr) 90px}}
+@media (max-width:1380px){.stage{grid-template-columns:210px minmax(0,1fr) 270px}}
+@media (max-width:1180px){.stage,.stage.noexp{grid-template-columns:minmax(0,1fr)}.guide-left{display:none}.guide-right{display:none}.stage.forceexp .guide-right{display:block;position:fixed;right:16px;top:60px;bottom:16px;width:300px;z-index:100;box-shadow:0 20px 60px rgba(0,0,0,.25)}.proto-brand .muted{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="proto-bar">
+  <div class="proto-brand"><span class="appicon" id="miniIcon"></span><b>Astryx for iCloud</b><span class="muted" id="protoSub">Clickable prototype · Windows desktop app</span></div>
+  <div class="proto-actions">
+    <div class="seg" id="themeSeg"><button data-t="light" class="on" onclick="setTheme('light')">Light</button><button data-t="dark" onclick="setTheme('dark')">Dark</button></div>
+    <button class="pbtn on" id="expBtn" onclick="toggleExp()">Explanations</button>
+    <button class="pbtn" onclick="restart()">Restart flow</button>
+  </div>
+</header>
+<div class="stage" id="stage">
+  <aside class="guide guide-left">
+    <h4>All pages</h4>
+    <ol class="plist" id="plist"></ol>
+    <div class="flow"><b>User flow</b><br>Sign in → 2FA → Overview → pick from Photos / Albums / Drive / Contacts → Review sheet → Transfers → History</div>
+    <div class="keys"><kbd>Shift</kbd>-click: select a range of photos<br><kbd>Ctrl</kbd>+<kbd>A</kbd>: select everything visible<br><kbd>Esc</kbd>: close sheet</div>
+  </aside>
+  <main class="stage-center">
+    <div class="window" id="win">
+      <div class="titlebar"><div class="tb-title"><span class="appicon" style="width:16px;height:16px;border-radius:4px" id="tbIcon"></span><span id="tbText">Astryx</span></div><div class="caption"><span>&#8212;</span><span>&#9744;</span><span class="close">&#10005;</span></div></div>
+      <div class="app" id="app"></div>
+      <div class="sheet-wrap" id="sheetWrap" onclick="if(event.target===this)closeSheet()"><div class="sheet" id="sheet"></div></div>
+      <div class="toasts" id="toasts"></div>
+    </div>
+  </main>
+  <aside class="guide guide-right exp" id="exp"></aside>
+</div>
+
+<script>
+/* =========================================================
+   Utilities
+   ========================================================= */
+const $=s=>document.querySelector(s);
+function rngF(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R=rngF(7);
+const ri=(a,b)=>Math.floor(a+R()*(b-a+1));
+const pick=a=>a[Math.floor(R()*a.length)];
+const fmtN=n=>Math.round(n).toLocaleString('en-US');
+const GB=1024;
+function fmtMB(mb){if(mb>=1048576)return(mb/1048576).toFixed(2)+' TB';if(mb>=1024)return(mb/1024).toFixed(1)+' GB';if(mb>=10)return Math.round(mb)+' MB';if(mb>=1)return mb.toFixed(1)+' MB';return Math.max(1,Math.round(mb*1024))+' KB'}
+function fmtDur(s){if(!isFinite(s)||s<0)return'—';if(s<60)return Math.max(1,Math.ceil(s))+' sec';const m=Math.round(s/60);if(m<60)return m+' min';return Math.floor(m/60)+' h '+(m%60)+' min'}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const P={
+ house:'<path d="M3.5 10.5 12 3.5l8.5 7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19z"/>',
+ photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M21 16l-5.5-5.5L6 20"/>',
+ albums:'<rect x="3" y="8" width="18" height="13" rx="2.5"/><path d="M5.5 5h13M8 2.5h8"/>',
+ shared:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.6.3 4.5 2.2 4.5 5"/>',
+ folder:'<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.2h7.5A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/>',
+ contacts:'<rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="10" r="2.8"/><path d="M7.5 17.5c.8-2 2.5-3 4.5-3s3.7 1 4.5 3"/>',
+ download:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5v9M8 12.5l4 4 4-4"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+ sliders:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+ search:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+ chevR:'<path d="M9 5l7 7-7 7"/>', chevL:'<path d="M15 5l-7 7 7 7"/>', chevD:'<path d="M6 9l6 6 6-6"/>',
+ check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+ pause:'<path d="M9 6v12M15 6v12"/>',
+ play:'<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
+ x:'<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.4"/>',
+ lock:'<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+ shield:'<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.3-4.4"/>',
+ calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+ film:'<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10.5l5-3v9l-5-3"/>',
+ live:'<circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="9" stroke-dasharray="1.6 2.6"/>',
+ heart:'<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>',
+ heartF:'<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z" fill="currentColor"/>',
+ doc:'<path d="M6.5 3h7.5l4 4v13.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V3.5a.5.5 0 0 1 .5-.5z"/><path d="M14 3v4h4"/>',
+ disk:'<rect x="3" y="7" width="18" height="10" rx="2.5"/><path d="M7 12h.01M15 12h3"/>',
+ sparkles:'<path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+ refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+ list:'<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".6"/><circle cx="4.5" cy="12" r=".6"/><circle cx="4.5" cy="18" r=".6"/>',
+ cloud:'<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z"/>',
+ bolt:'<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
+ warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+ msg:'<path d="M4 5.5h16v10.5H9l-5 4z"/>',
+ mail:'<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+ key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16.5 6.5l2.5 2.5"/>',
+ note:'<rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/>',
+ aperture:'<circle cx="12" cy="12" r="9"/><path d="M12 3l3 9M21 12l-9 3M12 21l-3-9M3 12l9-3"/>',
+ shot:'<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/>',
+ face:'<circle cx="12" cy="12" r="9"/><path d="M9 10v.5M15 10v.5M8.5 14.5c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/>',
+ pano:'<path d="M3 7c6 1.5 12 1.5 18 0v10c-6-1.5-12-1.5-18 0z"/>',
+ trash:'<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
+ person:'<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5"/>',
+ grid:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+ ff:'<path d="M4 6l8 6-8 6zM12 6l8 6-8 6z"/>',
+ ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
+ phone:'<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9c-2.5-2.7-3.5-5.7-3.5-9s1-6.3 3.5-9z"/>',
+ terminal:'<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4"/>',
+ sidebar:'<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9.5 4.5v15M5.6 8.2h1.6M5.6 11.2h1.6"/>',
+ library:'<rect x="6.5" y="3" width="14.5" height="13" rx="2.5"/><path d="M3 7.5v11A2.5 2.5 0 0 0 5.5 21H17"/><circle cx="10.8" cy="7.6" r="1.4"/><path d="M21 13.2l-4.2-4.2-6.8 7"/>',
+ memories:'<path d="M4.6 13.2A7.5 7.5 0 1 0 6.8 6.6"/><path d="M4 3.8v4h4"/><path d="M10.4 9v6.2l5.2-3.1z" fill="currentColor"/>',
+ eyeoff:'<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 4l16 16"/>',
+ sharedalb:'<rect x="3" y="8.5" width="13" height="11.5" rx="2.5"/><path d="M5.5 5.5h9M8 3h4"/><circle cx="18.6" cy="12.6" r="2.1"/><path d="M15.4 20.2c.3-2.1 1.5-3.3 3.2-3.3s2.9 1.2 3.2 3.3"/>',
+ linkcloud:'<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z"/><path d="M10.2 15.2l3.6-3.6M9.6 12.8l-.6.6a1.7 1.7 0 0 0 2.4 2.4l.6-.6M14.4 14l.6-.6a1.7 1.7 0 0 0-2.4-2.4l-.6.6"/>',
+ copy:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>'
+};
+function ic(n,s=16,sw=1.8,cls=''){return `<svg class="ic ${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${P[n]||''}</svg>`}
+const APPICON=s=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5z" fill="rgba(255,255,255,.18)"/><path d="M12 10v6M9.5 13.8L12 16.3l2.5-2.5"/></svg>`;
+
+/* =========================================================
+   Mock data
+   ========================================================= */
+const YEARS=[
+ {y:'2026',n:4920,mb:24.8*GB},{y:'2025',n:7104,mb:31.2*GB},{y:'2024',n:6812,mb:27.9*GB},{y:'2023',n:5960,mb:22.4*GB},
+ {y:'2022',n:5118,mb:17.6*GB},{y:'2021',n:4402,mb:13.1*GB},{y:'2020',n:3520,mb:8.9*GB},{y:'2019',label:'2019 & Earlier',n:3482,mb:5.4*GB}];
+YEARS.forEach(Y=>{Y.h=[ri(0,360),ri(0,360),ri(0,360)];Y.v=Math.round(Y.n*.068)});
+const PHOTOS_TOTAL={n:41318,mb:151.3*GB};
+/* How each year's photos spread over its 12 months (sample weights) */
+const MW={};(function(){const r=rngF(99);YEARS.forEach(Y=>{const w=[];for(let i=0;i<12;i++)w.push(.4+r()*1.3);const s=w.reduce((a,b)=>a+b);MW[Y.y]=w.map(x=>x/s)})})();
+const MNAMES=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MONTHS=[],TILES={};let tseq=4810;
+(function(){let y=2026,m=11;for(let k=0;k<16;k++){const items=[];const c=ri(9,26);for(let i=0;i<c;i++){const r=R();const type=r<.58?'photo':r<.76?'live':r<.86?'video':r<.9?'raw':'shot';const id='t'+(tseq++);const mb=type==='photo'?1.8+R()*4.2:type==='live'?3.5+R()*5:type==='video'?40+R()*700:type==='raw'?24+R()*22:.4+R()*1.6;const h=ri(0,360);
+ TILES[id]={id,year:String(y),mk:k,type,mb,fav:R()<.09,h1:h,h2:(h+ri(20,90))%360,sx:ri(15,85),sy:ri(10,45),hill:ri(10,90),dur:type==='video'?ri(4,240):0,name:type==='raw'?`IMG_${tseq}.DNG`:type==='video'?`IMG_${tseq}.MOV`:type==='shot'?`Screenshot ${y}-${String(m+1).padStart(2,'0')}-${String(ri(1,28)).padStart(2,'0')}.PNG`:`IMG_${tseq}.HEIC`};items.push(TILES[id])}
+ MONTHS.push({k,label:MNAMES[m]+' '+y,year:String(y),items});m--;if(m<0){m=11;y--}}})();
+function tileBg(t){if(t.type==='shot')return `background:linear-gradient(180deg,hsl(${t.h1},20%,92%) 0 14%,hsl(${t.h1},10%,97%) 14% 100%),#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.05)`;
+ return `background:radial-gradient(circle at ${t.sx}% ${t.sy}%,hsla(${t.h1+30},100%,92%,.95) 0 7%,transparent 8%),radial-gradient(140% 55% at ${t.hill}% 112%,hsla(${(t.h2+140)%360},35%,24%,.92) 0 58%,transparent 59%),linear-gradient(172deg,hsl(${t.h1},62%,74%) 0%,hsl(${t.h2},52%,56%) 60%,hsl(${t.h2},45%,36%) 100%)`}
+function gradBg(h,l=60){return `background:linear-gradient(150deg,hsl(${h},60%,${l+12}%),hsl(${(h+40)%360},55%,${l-14}%))`}
+const ALB={
+ mine:[['a1','Ananya & Rohit Wedding',1904,18.2],['a2','Ladakh Road Trip',1126,12.7],['a3','Goa 2025',842,6.4],['a4','Family',2310,9.8],['a5','Diwali 2026',402,2.6],['a6','Concerts',97,4.4],['a7','Bruno',688,3.1],['a8','Hyderabad Food Walk',143,.8],['a9','Recipes',214,.6],['a10','Document Scans',356,.9]],
+ smart:[['s1','Favorites',1842,7.9,'heart','#FF2D55'],['s2','Videos',2906,68.3,'film','#AF52DE'],['s3','Live Photos',9412,31.0,'live','#FF9500'],['s4','Portrait',1210,4.6,'person','#5856D6'],['s5','RAW',386,12.4,'aperture','#636366'],['s6','Screenshots',3850,2.1,'shot','#30B0C7'],['s7','Selfies',1033,2.7,'face','#34C759'],['s8','Panoramas',64,.9,'pano','#007AFF'],['s9','Hidden',41,.3,'lock','#8E8E93'],['s10','Recently Deleted',128,1.1,'trash','#FF3B30']],
+ shared:[['h1','Family Shared',1412,1.6],['h2','College Friends',520,.5],['h3','Office Offsite 2026',233,.3]]};
+const ALBUMS={};Object.entries(ALB).forEach(([tab,arr])=>arr.forEach(a=>{ALBUMS[a[0]]={id:a[0],name:a[1],n:a[2],mb:a[3]*GB,icon:a[4],color:a[5],tab,h:ri(0,360)}}));
+ALBUMS.s9.tab='special';ALBUMS.s10.tab='special';
+ALBUMS.r1={id:'r1',name:'Recents',n:836,mb:3.9*GB,icon:'clock',color:'#007AFF',tab:'virtual',h:200};
+/* Sample photos shown inside an album (generated once per album) */
+const ATILES={};
+function albumTiles(a){if(ATILES[a.id])return ATILES[a.id];const r=rngF([...a.id].reduce((s,c)=>s*31+c.charCodeAt(0),11));
+ const typeFor={s2:'video',s3:'live',s5:'raw',s6:'shot'};const c=Math.min(a.n,a.id==='s9'?41:36);const arr=[];
+ for(let i=0;i<c;i++){let type=typeFor[a.id];if(!type){const x=r();type=x<.62?'photo':x<.8?'live':x<.92?'video':'photo'}
+  const base=a.tab==='mine'||a.tab==='shared'?a.h:Math.floor(r()*360);const h1=(base+Math.floor(r()*150)-75+360)%360;
+  const year=a.id==='s10'?'deleted':a.id==='s9'?'hidden':a.tab==='shared'?'shared':a.id==='r1'?'2026':String(2020+Math.floor(r()*7));
+  const mb=a.tab==='shared'?(type==='video'?20+r()*60:.6+r()*.9):type==='photo'?1.8+r()*4.2:type==='live'?3.5+r()*5:type==='video'?40+r()*600:type==='raw'?24+r()*22:.4+r()*1.6;
+  const id='x'+a.id+'_'+i;const num=2000+Math.floor(r()*7000);
+  const t={id,year,album:a.id,type,mb,fav:a.id==='s1'||r()<.06,h1,h2:(h1+20+Math.floor(r()*70))%360,sx:15+Math.floor(r()*70),sy:10+Math.floor(r()*35),hill:10+Math.floor(r()*80),dur:type==='video'?4+Math.floor(r()*200):0,days:a.id==='s10'?1+Math.floor(r()*29):0,
+   name:type==='raw'?`IMG_${num}.DNG`:type==='video'?`IMG_${num}.MOV`:type==='shot'?`Screenshot ${num}.PNG`:`IMG_${num}.HEIC`};
+  TILES[id]=t;arr.push(t)}
+ if(a.id==='s10')arr.sort((x,y)=>x.days-y.days);ATILES[a.id]=arr;return arr}
+const MEMORIES=[['m1','Ladakh Road Trip','July 2025',412,4.8],['m2','Ananya & Rohit’s Wedding','February 2026',688,7.9],['m3','Diwali Through the Years','2021 – 2026',268,1.6],['m4','Bruno Over the Years','2022 – 2026',196,1.1],['m5','Goa Beach Days','March 2025',154,1.4],['m6','Hyderabad Monsoon','August 2026',88,.6],['m7','Best of 2025','January – December 2025',120,1.2],['m8','Summer in the Hills','May 2024',176,1.9]]
+ .map(([id,t,sub,n,g])=>({id,title:t,sub,n,mb:g*GB,h:[ri(0,360),ri(0,360),ri(0,360)]}));
+const LINKS=[['l1','Ladakh pics for Rahul','12 Dec 2026',20,86,610],['l2','Wedding highlights','28 Nov 2026',6,64,1940],['l3','Office offsite — team photos','19 Dec 2026',27,41,230],['l4','Diwali 2026 — family','3 Nov 2026',0,142,1120],['l5','Bruno’s birthday','14 Oct 2026',0,23,90]]
+ .map(([id,t,created,days,n,mb])=>({id,title:t,created,days,n,mb,h:ri(0,360)}));
+
+const POOL=[['Invoice_2026-04.pdf','pdf'],['Meeting notes.docx','docx'],['Screenshot 2026-03-11.png','png'],['Quarterly review.key','key'],['Voice memo.m4a','m4a'],['Archive.zip','zip'],['Contract signed.pdf','pdf'],['Export.jpg','jpg'],['Expenses.xlsx','xlsx'],['Draft v3.pages','pages'],['Clip.mp4','mp4'],['Report Q3.pdf','pdf'],['Budget.numbers','numbers'],['README.md','md'],['Wireframes.fig','fig'],['Statement Oct.pdf','pdf'],['Photo 0912.heic','heic'],['Notes.txt','txt']];
+function F(name,kids){return{name,type:'folder',kids}}
+function Fi(name,ext,mb){return{name,type:'file',ext,mb}}
+function autoF(name,mb,n){const w=[];for(let i=0;i<n;i++)w.push(.15+R()*R()*3);const s=w.reduce((a,b)=>a+b);const used=new Set();const kids=[];for(let i=0;i<n;i++){let p;let g=0;do{p=pick(POOL);g++}while(used.has(p[0])&&g<40);used.add(p[0]);kids.push(Fi(p[0],p[1],mb*w[i]/s))}return F(name,kids)}
+const DRIVE=F('iCloud Drive',[
+ F('Desktop',[autoF('Old Desktop 2024',820,8),Fi('Todo.txt','txt',.01),Fi('Screen Recording 2026-11-02.mov','mov',412),Fi('Wallpaper.heic','heic',6.2)]),
+ F('Documents',[autoF('Taxes FY 2025-26',380,9),autoF('Work',3100,14),autoF('Passport & IDs',96,6),autoF('Medical',210,7),Fi('Rent Agreement 2026.pdf','pdf',2.4),Fi('Budget 2026.numbers','numbers',1.1),Fi('Resume 2026.pages','pages',3.8)]),
+ autoF('Downloads',3100,16),
+ F('Projects',[autoF('astryx-icloud',640,10),autoF('Portfolio site',1450,9),autoF('Design assets',4700,12)]),
+ autoF('Keynote',2200,7),autoF('Pages',310,8),autoF('Numbers',120,6),autoF('Shortcuts',4,5),autoF('WhatsApp Export',5800,6),
+ Fi('Scan 12 Nov 2026.pdf','pdf',4.1),Fi('Car Insurance 2026.pdf','pdf',1.3),Fi('Trip budget.xlsx','xlsx',.3),Fi('Family video.mp4','mp4',1840)]);
+const DMAP={};
+(function idx(n,path,parent){n.path=path;n.parent=parent;DMAP[path]=n;const d=new Date(2024,ri(0,35),ri(1,28));n.date=d.getDate()+' '+MNAMES[d.getMonth()].slice(0,3)+' '+d.getFullYear();
+ if(n.type==='folder'){n.mb=0;n.count=0;n.kids.forEach(k=>{idx(k,path+'/'+k.name,n);n.mb+=k.mb;n.count+=k.type==='folder'?k.count:1});n.kids.sort((a,b)=>(a.type===b.type?a.name.localeCompare(b.name):a.type==='folder'?-1:1))}})(DRIVE,'',null);
+const EXT_COL={pdf:'#E5483B',docx:'#2B6BE0',xlsx:'#1E9E55',key:'#1E8BF0',pages:'#F08A24',numbers:'#2FB85A',zip:'#8E8E93',mp4:'#AF52DE',mov:'#AF52DE',m4a:'#FF2D55',png:'#30B0C7',jpg:'#30B0C7',heic:'#30B0C7',md:'#636366',txt:'#8E8E93',fig:'#A259FF'};
+const KIND={pdf:'PDF document',docx:'Word document',xlsx:'Excel workbook',key:'Keynote',pages:'Pages',numbers:'Numbers',zip:'ZIP archive',mp4:'MPEG-4 movie',mov:'QuickTime movie',m4a:'Audio',png:'PNG image',jpg:'JPEG image',heic:'HEIC image',md:'Markdown',txt:'Plain text',fig:'Figma file'};
+function fileIcon(ext){return `<span class="fi" style="background:${EXT_COL[ext]||'#8E8E93'}">${(ext||'').toUpperCase().slice(0,4)}</span>`}
+const FOLDER_SVG=`<svg width="20" height="17" viewBox="0 0 20 17"><path d="M1 3a2 2 0 0 1 2-2h4.2l1.8 2H17a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#5AB0F7"/><path d="M1 5.5h18V14a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="#74C0FC"/></svg>`;
+
+const EXTRAS={
+ contacts:{label:'Contacts',n:1284,mb:6.2,icon:'contacts',color:'#8E8E93'},
+ 'cal:Home':{label:'Home',n:412,mb:.4,color:'#007AFF',group:'cal'},'cal:Work':{label:'Work',n:1906,mb:1.1,color:'#FF9500',group:'cal'},'cal:Family':{label:'Family',n:288,mb:.2,color:'#34C759',group:'cal'},'cal:Birthdays':{label:'Birthdays',n:214,mb:.05,color:'#AF52DE',group:'cal'},
+ 'rem:Groceries':{label:'Groceries',n:34,mb:.01,color:'#34C759',group:'rem'},'rem:Work':{label:'Work',n:88,mb:.02,color:'#FF9500',group:'rem'},'rem:Ideas':{label:'Ideas',n:51,mb:.01,color:'#FF2D55',group:'rem'}};
+const SMART={new:{label:'New since last download',n:1142,mb:5.8*GB}};
+const DESTS=[{path:'D:\\iCloud Backup',label:'Data (D:)',total:1000*GB,free:588*GB},{path:'E:\\iCloud Archive',label:'Samsung T7 (E:) · external',total:2000*GB,free:1620*GB},{path:'C:\\Users\\You\\Pictures\\iCloud',label:'Windows (C:)',total:476*GB,free:96*GB}];
+let HISTORY=[
+ {when:'21 Dec 2026 · 22:14',title:'Photos · 2025',items:7104,mb:31.2*GB,dur:'11 min',status:'ok',skipped:0,failed:[]},
+ {when:'18 Dec 2026 · 19:02',title:'iCloud Drive · Documents',items:1240,mb:8.4*GB,dur:'3 min',status:'ok',skipped:212,failed:[]},
+ {when:'02 Dec 2026 · 23:40',title:'Albums · Ladakh Road Trip + Goa 2025',items:1968,mb:19.1*GB,dur:'7 min',status:'issues',skipped:0,failed:[['IMG_2291.MOV','Timed out after 5 retries (HTTP 503 from Apple)'],['IMG_2304.HEIC','File changed on iCloud while downloading'],['IMG_2417.DNG','Connection reset by server']]},
+ {when:'28 Nov 2026 · 09:15',title:'Contacts & Calendars',items:3904,mb:7.8,dur:'4 sec',status:'ok',skipped:0,failed:[]},
+ {when:'12 Nov 2026 · 21:30',title:'Photos · 2019 & Earlier',items:1210,mb:1.9*GB,dur:'1 min',status:'cancelled',skipped:0,failed:[]}];
+
+/* =========================================================
+   State
+   ========================================================= */
+const S={page:'signin',authed:false,pv:'months',pf:'all',ts:120,albTab:'mine',dpath:'',dq:'',stab:'general',dest:0,coll:'a2',
+ exp:{albums:true,media:false,shared:false},sbCollapsed:false,
+ sel:{years:new Set(),tiles:new Set(),albums:new Set(),drive:new Set(),extras:new Set(),smart:new Set(),memories:new Set(),links:new Set()},
+ opt:{batch:{mode:'one',size:500,gb:10,order:'new',pause:false,folders:false},structure:'ym',live:true,edited:'orig',jpg:false,exif:true,skip:true,awake:true,iwork:'orig',hidden:false},
+ set:{startup:true,tray:true,notify:true,conc:6,limit:0,retries:'5',metered:true,verify:true,sync:'daily',naming:'orig',heic:'keep',xmp:false,region:'global',loglevel:'Info'},
+ lastTile:null};
+let ORDER=[];
+
+/* =========================================================
+   Selection
+   ========================================================= */
+function isTileSel(t){return S.sel.tiles.has(t.id)}
+function driveAnc(n){let p=n.parent;while(p){if(S.sel.drive.has(p.path))return p;p=p.parent}if(n.path!==''&&S.sel.drive.has(''))return DRIVE;return null}
+function driveDesc(n){const pre=n.path+'/';for(const p of S.sel.drive){if(p.startsWith(pre))return true}return false}
+function selSummary(){
+ const g=[];let y={n:0,mb:0};S.sel.years.forEach(k=>{const Y=YEARS.find(v=>v.y===k);y.n+=Y.n;y.mb+=Y.mb});
+ S.sel.tiles.forEach(id=>{const t=TILES[id];if(!tileImplied(t)){y.n++;y.mb+=t.mb}});
+ if(y.n){const yrs=[...S.sel.years];g.push({kind:'photos',label:'Photos',icon:'photo',color:'#FF9500',n:y.n,mb:y.mb,short:yrs.length===1&&!S.sel.tiles.size?'Photos · '+(YEARS.find(v=>v.y===yrs[0]).label||yrs[0]):yrs.length>1?`Photos · ${yrs.length} years`:'Photos',detail:[yrs.length?yrs.length+' year'+(yrs.length>1?'s':''):'',S.sel.tiles.size?S.sel.tiles.size+' hand-picked':''].filter(Boolean).join(' + ')})}
+ if(S.sel.smart.size){S.sel.smart.forEach(k=>g.push({kind:'smart',label:SMART[k].label,icon:'sparkles',color:'#5856D6',n:SMART[k].n,mb:SMART[k].mb,short:'New items',detail:'Smart download'}))}
+ if(S.sel.albums.size){let n=0,mb=0;const names=[];S.sel.albums.forEach(id=>{const a=ALBUMS[id];n+=a.n;mb+=a.mb;names.push(a.name)});g.push({kind:'albums',label:'Albums',icon:'albums',color:'#FF2D55',n,mb,short:names.length===1?'Album · '+names[0]:names.length+' albums',detail:names.slice(0,3).join(', ')+(names.length>3?` +${names.length-3}`:'')})}
+ if(S.sel.memories.size){let n=0,mb=0;const names=[];S.sel.memories.forEach(id=>{const m=MEMORIES.find(x=>x.id===id);n+=m.n;mb+=m.mb;names.push(m.title)});g.push({kind:'memories',label:'Memories',icon:'memories',color:'#FF9500',n,mb,short:names.length===1?'Memory · '+names[0]:names.length+' memories',detail:names.slice(0,3).join(', ')+(names.length>3?` +${names.length-3}`:'')})}
+ if(S.sel.links.size){let n=0,mb=0;const names=[];S.sel.links.forEach(id=>{const l=LINKS.find(x=>x.id===id);n+=l.n;mb+=l.mb;names.push(l.title)});g.push({kind:'links',label:'iCloud Links',icon:'linkcloud',color:'#30B0C7',n,mb,short:names.length===1?'Link · '+names[0]:names.length+' iCloud Links',detail:names.slice(0,3).join(', ')+(names.length>3?` +${names.length-3}`:'')})}
+ if(S.sel.drive.size){let n=0,mb=0;const names=[];S.sel.drive.forEach(p=>{const d=DMAP[p];n+=d.type==='folder'?d.count:1;mb+=d.mb;names.push(d.name)});g.push({kind:'drive',label:'iCloud Drive',icon:'folder',color:'#007AFF',n,mb,short:names.length===1?'Drive · '+names[0]:'iCloud Drive',detail:names.slice(0,3).join(', ')+(names.length>3?` +${names.length-3}`:'')})}
+ if(S.sel.extras.size){let n=0,mb=0;S.sel.extras.forEach(k=>{n+=EXTRAS[k].n;mb+=EXTRAS[k].mb});const parts=[];if(S.sel.extras.has('contacts'))parts.push('Contacts');if([...S.sel.extras].some(k=>k.startsWith('cal:')))parts.push('Calendars');if([...S.sel.extras].some(k=>k.startsWith('rem:')))parts.push('Reminders');g.push({kind:'extras',label:parts.join(', '),icon:'contacts',color:'#8E8E93',n,mb,short:parts.join(' & '),detail:'vCard / iCalendar export'})}
+ return{groups:g,n:g.reduce((a,b)=>a+b.n,0),mb:g.reduce((a,b)=>a+b.mb,0)}}
+function selCount(){const s=S.sel;return s.years.size+s.tiles.size+s.albums.size+s.drive.size+s.extras.size+s.smart.size}
+function clearSel(render=true){Object.values(S.sel).forEach(x=>x.clear());if(render)refreshSel()}
+function refreshSel(){if(!S.authed)return;renderContent(false);renderSelbar();renderToolbar()}
+
+function toggleYear(y){S.sel.years.has(y)?S.sel.years.delete(y):S.sel.years.add(y);refreshSel()}
+function tileImplied(t){return S.sel.years.has(t.year)||(t.album&&S.sel.albums.has(t.album))}
+function clickTile(e,id){const t=TILES[id];if(t.album&&S.sel.albums.has(t.album)){toast(`Already included — the whole “${ALBUMS[t.album].name}” album is selected`,'info');return}if(S.sel.years.has(t.year)){toast(`Already included — all of ${t.year} is selected. Open Years to change it.`,'info');return}
+ if(e.shiftKey&&S.lastTile&&ORDER.includes(S.lastTile)){const a=ORDER.indexOf(S.lastTile),b=ORDER.indexOf(id);const[lo,hi]=a<b?[a,b]:[b,a];for(let i=lo;i<=hi;i++){const tt=TILES[ORDER[i]];if(!tileImplied(tt))S.sel.tiles.add(ORDER[i])}}
+ else{S.sel.tiles.has(id)?S.sel.tiles.delete(id):S.sel.tiles.add(id)}S.lastTile=id;refreshSel()}
+function filt(t){const f=S.pf;return f==='all'||(f==='fav'?t.fav:t.type===f)}
+function selMonth(k){const M=MONTHS[k];const its=M.items.filter(filt).filter(t=>!S.sel.years.has(t.year));if(!its.length){toast('Already included through the year selection','info');return}const all=its.every(isTileSel);its.forEach(t=>all?S.sel.tiles.delete(t.id):S.sel.tiles.add(t.id));refreshSel()}
+function selectAllPhotos(){if(S.page==='photos'&&S.pv==='years'){const all=YEARS.every(Y=>S.sel.years.has(Y.y));YEARS.forEach(Y=>all?S.sel.years.delete(Y.y):S.sel.years.add(Y.y))}else{const ids=ORDER.filter(id=>!tileImplied(TILES[id]));const all=ids.length&&ids.every(id=>S.sel.tiles.has(id));ids.forEach(id=>all?S.sel.tiles.delete(id):S.sel.tiles.add(id))}refreshSel()}
+function toggleAlbum(id){const a=ALBUMS[id];if(!S.sel.albums.has(id)&&id==='s9'&&!S.opt.hidden){toast('Windows Hello confirmed — Hidden album unlocked','ok');S.opt.hidden=true;renderSidebar()}if(S.sel.albums.has(id))S.sel.albums.delete(id);else{S.sel.albums.add(id);albumTiles(a).forEach(t=>S.sel.tiles.delete(t.id))}refreshSel()}
+function toggleMemory(id){S.sel.memories.has(id)?S.sel.memories.delete(id):S.sel.memories.add(id);refreshSel()}
+function toggleLink(id){const l=LINKS.find(x=>x.id===id);if(!l.days){toast('This link has expired, so Apple no longer serves it. The originals are still in your Library.','warn');return}S.sel.links.has(id)?S.sel.links.delete(id):S.sel.links.add(id);refreshSel()}
+function openColl(id){S.coll=id;go('collection')}
+function unlockHidden(){const b=$('#unlockBtn');if(b){b.innerHTML='<span class="spin"></span>';b.disabled=true}setTimeout(()=>{S.opt.hidden=true;toast('Windows Hello confirmed — Hidden album unlocked','ok');renderApp()},800)}
+function collBack(){const a=ALBUMS[S.coll];if(['mine','smart','shared'].includes(a.tab)){S.albTab=a.tab;go('albums')}else go('photos')}
+function selAlbumTab(){const ids=Object.values(ALBUMS).filter(a=>a.tab===S.albTab).map(a=>a.id);const all=ids.every(i=>S.sel.albums.has(i));ids.forEach(i=>all?S.sel.albums.delete(i):S.sel.albums.add(i));refreshSel()}
+function toggleDrive(path){const n=DMAP[path];const a=driveAnc(n);if(a){toast(`Already included — “${a.name}” is selected`,'info');return}
+ if(S.sel.drive.has(path))S.sel.drive.delete(path);else{[...S.sel.drive].forEach(p=>{if(path===''||p.startsWith(path+'/'))S.sel.drive.delete(p)});S.sel.drive.add(path)}refreshSel()}
+function toggleExtra(k){S.sel.extras.has(k)?S.sel.extras.delete(k):S.sel.extras.add(k);refreshSel()}
+function toggleExtraGroup(g){const ks=Object.keys(EXTRAS).filter(k=>EXTRAS[k].group===g);const all=ks.every(k=>S.sel.extras.has(k));ks.forEach(k=>all?S.sel.extras.delete(k):S.sel.extras.add(k));refreshSel()}
+
+/* =========================================================
+   Rendering — app frame
+   ========================================================= */
+const PAGES=[
+ {id:'signin',t:'Sign in',d:'Apple ID login with privacy notes'},
+ {id:'twofa',t:'Two-factor code',d:'6-digit code from your iPhone'},
+ {id:'overview',t:'Overview',d:'Storage, disk check, one-click actions'},
+ {id:'photos',t:'Library',d:'Years / months grid, filters, multi-select'},
+ {id:'collection',t:'Album view',d:'Any album, media type, Favorites or Recents'},
+ {id:'memories',t:'Memories',d:'Apple’s auto-made collections, one folder each'},
+ {id:'albums',t:'All Albums',d:'Album grid: yours, media types, shared'},
+ {id:'hidden',t:'Hidden',d:'Locked until Windows Hello unlocks it'},
+ {id:'deleted',t:'Recently Deleted',d:'Rescue items before Apple erases them'},
+ {id:'links',t:'iCloud Links',d:'Photos you shared as links, with expiry'},
+ {id:'drive',t:'iCloud Drive',d:'Finder-style browser with checkboxes'},
+ {id:'extras',t:'Contacts & More',d:'Contacts, calendars, reminders'},
+ {id:'review',t:'Review & Download',d:'Destination, options, disk-space check'},
+ {id:'transfers',t:'Transfers',d:'Live progress, speed, retries'},
+ {id:'history',t:'History',d:'Past jobs, verification reports'},
+ {id:'settings',t:'Settings',d:'Formats, speed, account, advanced'}];
+let currentGuide='signin';
+function renderPlist(){$('#plist').innerHTML=PAGES.map((p,i)=>`<li class="${p.id===currentGuide?'on':''}" onclick="jump('${p.id}')"><span class="pn">${i+1}</span><div><div class="pt">${p.t}</div><div class="pd">${p.d}</div></div></li>`).join('')}
+
+function renderApp(){
+ const app=$('#app');
+ if(!S.authed){app.innerHTML=S.page==='twofa'?vTwofa():vSignin();if(S.page==='twofa')setupCode();else setTimeout(()=>{const e=$('#aid');e&&e.focus()},60);setGuide(S.page);$('#tbText').textContent='Astryx';return}
+ if(!$('#shell'))app.innerHTML=`<div class="shell" id="shell"><nav class="sidebar" id="sidebar"></nav><section class="main"><div class="toolbar" id="toolbar"></div><div class="content" id="content"></div><div class="selbar" id="selbar"></div></section></div>`;
+ renderSidebar();renderToolbar();renderContent(true);renderSelbar();setGuide(guideId());
+ const pg=PAGES.find(p=>p.id===S.page);$('#tbText').textContent='Astryx — '+(S.page==='collection'?ALBUMS[S.coll].name:pg?pg.t:'');
+}
+function guideId(){if(S.page==='collection')return S.coll==='s9'?'hidden':S.coll==='s10'?'deleted':'collection';return S.page}
+function go(p){S.page=p;closeSheet(true);renderApp()}
+function jump(id){
+ if(id==='signin'||id==='twofa'){S.authed=false;S.page=id;closeSheet(true);renderApp();return}
+ if(!S.authed)login(true);
+ if(id==='review'){if(!selCount()){S.sel.years.add('2024');S.sel.albums.add('a2');S.sel.drive.add('/Documents')}if(!['photos','albums','drive','overview','collection','memories','links'].includes(S.page))go('photos');else renderApp();openReview();return}
+ if(id==='collection'){openColl(['s9','s10'].includes(S.coll)?'a2':S.coll);return}
+ if(id==='hidden'){openColl('s9');return}
+ if(id==='deleted'){openColl('s10');return}
+ go(id)}
+function restart(){S.authed=false;S.page='signin';clearSel(false);closeSheet(true);T.job=null;seedJob();renderApp()}
+function login(silent){S.authed=true;if(!silent)toast('Signed in · this PC is trusted for 60 days','ok')}
+
+/* One sidebar row. o: {label, icon | thumb, on, click, meta, badge, lock, disc:{open,toggle}, sub} */
+function nrow(o){const lead=o.sub?'':o.disc?`<span class="disc ${o.disc.open?'open':''}" onclick="event.stopPropagation();${o.disc.toggle}" title="${o.disc.open?'Collapse':'Expand'}">${ic('chevR',11,2.6)}</span>`:'<span class="disc-sp"></span>';
+ const right=o.badge?o.badge:o.lock?`<span class="meta">${ic('lock',13,2)}</span>`:(o.meta!==undefined&&o.meta!=='')?`<span class="meta">${o.meta}</span>`:'';
+ return `<div class="nav-item ${o.sub?'sub':''} ${o.on?'on':''}" onclick="${o.click}" title="${esc(o.label)}">${lead}${o.thumb||ic(o.icon,o.sub?15:17)}<span class="nl">${esc(o.label)}</span>${right}</div>`}
+function miniThumb(a){return `<span class="mini" style="${tileBg({h1:a.h,h2:(a.h+60)%360,sx:70,sy:25,hill:30,type:'photo'})}"></span>`}
+function toggleExpand(k){S.exp[k]=!S.exp[k];renderSidebar()}
+function toggleSidebar(){S.sbCollapsed=!S.sbCollapsed;renderSidebar()}
+function renderSidebar(){const p=S.page,c=S.coll;const isColl=id=>p==='collection'&&c===id;
+ const txBadge=T.job&&T.job.state!=='done'?`<span class="badge" id="txBadge">${Math.floor(T.job.doneMB/T.job.totalMB*100)}%</span>`:'';
+ const kids=(tab,useIcon)=>Object.values(ALBUMS).filter(a=>a.tab===tab).map(a=>nrow({sub:true,label:a.name,icon:a.icon,thumb:useIcon?null:miniThumb(a),on:isColl(a.id),click:`openColl('${a.id}')`})).join('');
+ const sb=$('#sidebar');sb.classList.toggle('collapsed',S.sbCollapsed);const prevScroll=sb.querySelector('.sb-scroll')?.scrollTop||0;
+ setTimeout(()=>{const sc=sb.querySelector('.sb-scroll');if(!sc)return;sc.scrollTop=prevScroll;const on=sc.querySelector('.nav-item.on');if(on)on.scrollIntoView({block:'nearest'})},0);
+ sb.innerHTML=`<div class="sb-top"><button class="sb-toggle" onclick="toggleSidebar()" title="${S.sbCollapsed?'Show':'Hide'} sidebar">${ic('sidebar',19,1.7)}</button></div>
+ <div class="sb-scroll">
+  ${nrow({label:'Overview',icon:'house',on:p==='overview',click:"go('overview')"})}
+  <div class="nav-sec">Photos</div>
+  ${nrow({label:'Library',icon:'library',on:p==='photos',click:"go('photos')",meta:'41K'})}
+  ${nrow({label:'Favorites',icon:'heart',on:isColl('s1'),click:"openColl('s1')"})}
+  ${nrow({label:'Recents',icon:'clock',on:isColl('r1'),click:"openColl('r1')"})}
+  <div class="nav-sec">Collections</div>
+  ${nrow({label:'Memories',icon:'memories',on:p==='memories',click:"go('memories')"})}
+  ${nrow({label:'Albums',icon:'albums',on:p==='albums'&&S.albTab==='mine',click:"S.albTab='mine';go('albums')",disc:{open:S.exp.albums,toggle:"toggleExpand('albums')"}})}
+  ${S.exp.albums?`<div class="nav-kids">${kids('mine',false)}</div>`:''}
+  ${nrow({label:'Media Types',icon:'albums',on:p==='albums'&&S.albTab==='smart',click:"S.albTab='smart';go('albums')",disc:{open:S.exp.media,toggle:"toggleExpand('media')"}})}
+  ${S.exp.media?`<div class="nav-kids">${kids('smart',true)}</div>`:''}
+  ${nrow({label:'Hidden',icon:'eyeoff',on:isColl('s9'),click:"openColl('s9')",lock:!S.opt.hidden})}
+  ${nrow({label:'Recently Deleted',icon:'trash',on:isColl('s10'),click:"openColl('s10')"})}
+  <div class="nav-sec">Sharing</div>
+  ${nrow({label:'Shared Albums',icon:'sharedalb',on:p==='albums'&&S.albTab==='shared',click:"S.albTab='shared';go('albums')",disc:{open:S.exp.shared,toggle:"toggleExpand('shared')"}})}
+  ${S.exp.shared?`<div class="nav-kids">${kids('shared',false)}</div>`:''}
+  ${nrow({label:'iCloud Links',icon:'linkcloud',on:p==='links',click:"go('links')"})}
+  <div class="nav-sec">Files &amp; Data</div>
+  ${nrow({label:'iCloud Drive',icon:'folder',on:p==='drive',click:"go('drive')",meta:fmtMB(DRIVE.mb)})}
+  ${nrow({label:'Contacts & More',icon:'contacts',on:p==='extras',click:"go('extras')"})}
+  <div class="nav-sec">Activity</div>
+  ${nrow({label:'Transfers',icon:'download',on:p==='transfers',click:"go('transfers')",badge:txBadge})}
+  ${nrow({label:'History',icon:'clock',on:p==='history',click:"go('history')",meta:HISTORY.length})}
+ </div>`+
+ `<div class="sb-store"><div style="display:flex;justify-content:space-between"><span>iCloud+</span><b style="color:var(--text)">180 of 200 GB</b></div><div class="bar"><i style="width:75.6%;background:#FF9500"></i><i style="width:12.3%;background:#007AFF"></i><i style="width:1.2%;background:#FF2D55"></i><i style="width:.9%;background:#8E8E93"></i></div></div>
+ <div style="margin-bottom:6px">${nrow({label:'Settings',icon:'gear',on:S.page==='settings',click:"go('settings')"})}</div>
+ <div class="acct" onclick="S.stab='account';go('settings')"><div class="avatar">${ic('person',16,2)}</div><div><div class="n">Apple ID</div><div class="e">d••••@icloud.com</div></div></div>`}
+function updateBadge(){const b=$('#txBadge');if(b&&T.job)b.textContent=Math.floor(T.job.doneMB/T.job.totalMB*100)+'%'}
+
+function renderToolbar(){const f=TOOLBARS[S.page];$('#toolbar').innerHTML=f?f():''}
+function renderContent(resetScroll){const c=$('#content');if(!c)return;const st=c.scrollTop;c.style.setProperty('--tile',S.ts+'px');c.innerHTML=(VIEWS[S.page]||(()=>''))();if(resetScroll)c.scrollTop=0;else c.scrollTop=st;if(S.page==='transfers')updateTxUI(true)}
+function renderSelbar(){const el=$('#selbar');if(!el)return;const s=selSummary();const show=s.n>0&&!['settings','transfers','history'].includes(S.page);el.classList.toggle('show',show);if(!s.n)return;
+ el.innerHTML=`<div class="selbar-in"><div><b>${fmtN(s.n)} items</b> <span class="muted">· ${fmtMB(s.mb)}</span></div><div class="chips2">${s.groups.map(g=>`<span class="pill">${ic(g.icon,11,2)}${esc(g.short)}</span>`).join('')}</div><button class="btn plain" onclick="clearSel()">Clear</button><button class="btn primary" onclick="openReview()">${ic('download',15)}Review &amp; Download</button></div>`}
+
+/* =========================================================
+   Auth pages
+   ========================================================= */
+function vSignin(){return `<div class="auth"><div class="auth-bg"></div>
+ <div class="auth-card">
+  <div class="appicon lg">${APPICON(44)}</div>
+  <h1>Welcome to Astryx</h1>
+  <p class="sub">Sign in with your Apple ID to browse your iCloud and download anything in original quality.</p>
+  <div class="fgroup"><div class="row"><input class="tf" id="aid" placeholder="Apple ID (email or phone)" autocomplete="off" onkeydown="if(event.key==='Enter')$('#apw').focus()"></div>
+  <div class="row"><input class="tf" id="apw" type="password" placeholder="Password" onkeydown="if(event.key==='Enter')doSignin()"><button class="go-btn" onclick="doSignin()" title="Continue">${ic('chevR',14,2.2)}</button></div></div>
+  <label class="chkrow"><span class="cb on" id="keepcb" onclick="this.classList.toggle('on');event.preventDefault()">${ic('check',12,3)}</span>Keep me signed in on this PC</label>
+  <button class="btn primary lg block" id="signBtn" onclick="doSignin()">Continue</button>
+  <div class="auth-note">${ic('lock',15)}<span>Your password goes straight to Apple over an encrypted connection. Astryx never saves it, only the sign-in session, encrypted with Windows Credential Manager.</span></div>
+  <div class="auth-links"><a onclick="$('#adpBox').hidden=!$('#adpBox').hidden">Using Advanced Data Protection?</a><span>·</span><a id="regionLink" onclick="cycleRegion()">Region: ${S.set.region==='global'?'Global':'China mainland'}</a></div>
+  <div class="adp" id="adpBox" hidden><b>${ic('warn',14)} Turn on web access first</b>With Advanced Data Protection on, apps outside Apple can only reach your data if you allow it. On your iPhone: <i>Settings → [your name] → iCloud → Access iCloud Data on the Web</i>.</div>
+ </div><div class="auth-foot">Astryx is an independent app and is not affiliated with Apple Inc.</div></div>`}
+function cycleRegion(){S.set.region=S.set.region==='global'?'cn':'global';$('#regionLink').textContent='Region: '+(S.set.region==='global'?'Global':'China mainland')}
+function doSignin(){const b=$('#signBtn');b.innerHTML='<span class="spin"></span>';b.disabled=true;setTimeout(()=>{S.page='twofa';renderApp()},800)}
+function vTwofa(){return `<div class="auth"><div class="auth-bg"></div>
+ <div class="auth-card">
+  <div class="bigicon">${ic('phone',30,1.6)}</div>
+  <h1>Two-Factor Authentication</h1>
+  <p class="sub">A sign-in notification was sent to your trusted devices. Enter the 6-digit code shown on your iPhone.</p>
+  <div class="code" id="code">${[0,1,2,3,4,5].map(i=>`<input inputmode="numeric" maxlength="1" data-i="${i}">${i===2?'<span class="gap"></span>':''}`).join('')}</div>
+  <div class="xs muted" id="codeHint" style="min-height:18px;margin-bottom:12px">Prototype: type or paste any 6 digits</div>
+  <div class="auth-links" style="margin:0 0 16px"><a onclick="toast('Code sent by SMS to •• ••• •••42','ok')">Didn’t get a code? Send by text message</a></div>
+  <button class="btn lg block" onclick="S.page='signin';renderApp()">Back</button>
+ </div><div class="auth-foot">You’ll only be asked again when Apple expires the session (about every 60 days).</div></div>`}
+function setupCode(){const ins=[...document.querySelectorAll('#code input')];setTimeout(()=>ins[0].focus(),60);
+ ins.forEach((el,i)=>{el.addEventListener('input',()=>{el.value=el.value.replace(/\D/g,'').slice(-1);if(el.value&&i<5)ins[i+1].focus();check()});
+  el.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!el.value&&i>0){ins[i-1].focus();ins[i-1].value=''}});
+  el.addEventListener('paste',e=>{e.preventDefault();const d=(e.clipboardData.getData('text')||'').replace(/\D/g,'').slice(0,6);d.split('').forEach((c,j)=>{if(ins[j])ins[j].value=c});check()})});
+ function check(){if(ins.every(x=>x.value)){$('#codeHint').innerHTML='<span class="spin dark"></span>';ins.forEach(x=>x.disabled=true);setTimeout(()=>{login();S.page='overview';renderApp()},900)}}}
+
+/* =========================================================
+   Toolbars
+   ========================================================= */
+const TOOLBARS={
+ overview:()=>`<div class="tb-h"><b>Overview</b><span>Last synced 21 Dec 2026, 22:25</span></div><button class="btn" onclick="toast('Refreshed — 1,142 new items since your last download','ok')">${ic('refresh',14)}Refresh</button>`,
+ photos:()=>`<div class="tb-h"><b>Photos</b><span>${fmtN(PHOTOS_TOTAL.n)} items · ${fmtMB(PHOTOS_TOTAL.mb)}</span></div>
+  ${S.pv!=='years'?`<input type="range" min="70" max="220" value="${S.ts}" oninput="S.ts=+this.value;$('#content').style.setProperty('--tile',this.value+'px')" style="width:90px;accent-color:var(--accent)" title="Thumbnail size">`:''}
+  <div class="seg">${[['years','Years'],['months','Months'],['all','All Photos']].map(([k,l])=>`<button class="${S.pv===k?'on':''}" onclick="S.pv='${k}';renderToolbar();renderContent(true)">${l}</button>`).join('')}</div>
+  <button class="btn" onclick="selectAllPhotos()">Select All</button>`,
+ albums:()=>`<div class="tb-h"><b>Albums</b><span>${Object.values(ALBUMS).filter(a=>a.tab===S.albTab).length} ${S.albTab==='shared'?'shared albums':S.albTab==='smart'?'smart albums':'albums'}</span></div>
+  <div class="seg">${[['mine','My Albums'],['smart','Media Types'],['shared','Shared']].map(([k,l])=>`<button class="${S.albTab===k?'on':''}" onclick="S.albTab='${k}';renderToolbar();renderContent(true)">${l}</button>`).join('')}</div>
+  <button class="btn" onclick="selAlbumTab()">Select All</button>`,
+ drive:()=>{const n=DMAP[S.dpath];const chain=[];let p=n;while(p){chain.unshift(p);p=p.parent}
+  return `<button class="btn icon plain" ${n.parent?'':'disabled'} onclick="openFolder('${n.parent?esc(n.parent.path):''}')">${ic('chevL',16,2)}</button>
+  <div class="crumbs">${chain.map((c,i)=>i<chain.length-1?`<a onclick="openFolder('${esc(c.path)}')">${esc(c.name)}</a>${ic('chevR',12,2)}`:`<b>${esc(c.name)}</b>`).join('')}<span class="muted sm" style="margin-left:8px">${fmtN(n.count)} files · ${fmtMB(n.mb)}</span></div>
+  <div class="search">${ic('search',14)}<input class="tf sm" placeholder="Search in folder" value="${esc(S.dq)}" oninput="S.dq=this.value;renderContent(false)"></div>
+  <button class="btn" onclick="toggleDrive('${esc(S.dpath)}')">${S.sel.drive.has(S.dpath)?'Deselect Folder':'Select Folder'}</button>`},
+ collection:()=>{const a=ALBUMS[S.coll];const locked=a.id==='s9'&&!S.opt.hidden;const on=S.sel.albums.has(a.id);
+  return `<button class="btn icon plain" onclick="collBack()" title="Back">${ic('chevL',16,2)}</button><div class="tb-h"><b>${esc(a.name)}</b><span>${locked?'Locked':fmtN(a.n)+' items · '+fmtMB(a.mb)}</span></div>
+  ${locked?'':`<input type="range" min="70" max="220" value="${S.ts}" oninput="S.ts=+this.value;$('#content').style.setProperty('--tile',this.value+'px')" style="width:90px;accent-color:var(--accent)" title="Thumbnail size">
+  <button class="btn" onclick="selectAllPhotos()">Select Photos</button>
+  <button class="btn ${on?'primary':''}" onclick="toggleAlbum('${a.id}');renderToolbar()">${on?ic('check',13,2.6)+'Whole Album Selected':'Select Whole Album'}</button>`}`},
+ memories:()=>`<div class="tb-h"><b>Memories</b><span>${MEMORIES.length} memories · made by Apple from your library</span></div><button class="btn" onclick="(()=>{const all=MEMORIES.every(m=>S.sel.memories.has(m.id));MEMORIES.forEach(m=>all?S.sel.memories.delete(m.id):S.sel.memories.add(m.id));refreshSel()})()">Select All</button>`,
+ links:()=>`<div class="tb-h"><b>iCloud Links</b><span>${LINKS.filter(l=>l.days).length} active · ${LINKS.filter(l=>!l.days).length} expired</span></div><button class="btn" onclick="(()=>{const act=LINKS.filter(l=>l.days);const all=act.every(l=>S.sel.links.has(l.id));act.forEach(l=>all?S.sel.links.delete(l.id):S.sel.links.add(l.id));refreshSel()})()">Select Active Links</button>`,
+ extras:()=>`<div class="tb-h"><b>Contacts, Calendars & More</b><span>Exported in standard formats any app can open</span></div>`,
+ transfers:()=>`<div class="tb-h"><b>Transfers</b><span>${T.job&&T.job.state!=='done'?'Downloading to '+DESTS[S.dest].path:'No active downloads'}</span></div><button class="btn" onclick="toast('Opened '+DESTS[S.dest].path+' in File Explorer','ok')">${ic('folder',14)}Show in Explorer</button>`,
+ history:()=>`<div class="tb-h"><b>History</b><span>${HISTORY.length} jobs · every file verified after download</span></div><button class="btn" onclick="toast('Saved astryx-report-all.csv to Downloads','ok')">${ic('doc',14)}Export All Reports</button>`,
+ settings:()=>`<div class="tb-h"><b>Settings</b><span>Changes save automatically</span></div>`};
+
+/* =========================================================
+   Views
+   ========================================================= */
+const VIEWS={};
+VIEWS.overview=()=>{const used=180;const parts=[['Photos',151.3,'#FF9500'],['iCloud Drive',24.6,'#007AFF'],['Shared Albums',2.4,'#FF2D55'],['Backups',1.5,'#8E8E93'],['Other',.2,'#C7C7CC']];
+ const d=DESTS[S.dest];const recent=HISTORY.slice(0,3);
+ return `<div class="pad">
+ <div class="card ov-hero">
+  <div style="flex:1;min-width:0">
+   <div class="muted sm" style="font-weight:500">YOUR ICLOUD</div>
+   <h1>180.0 GB <span style="color:var(--text3);font-weight:500">of 200 GB</span></h1>
+   <div class="stbar">${parts.map(p=>`<i style="width:${p[1]/200*100}%;background:${p[2]}" title="${p[0]} ${p[1]} GB"></i>`).join('')}</div>
+   <div class="legend">${parts.map(p=>`<span><i style="background:${p[2]}"></i>${p[0]} · ${p[1]} GB</span>`).join('')}</div>
+  </div>
+  <div style="text-align:center;padding-left:24px;border-left:.5px solid var(--sep2)">
+   <button class="btn primary lg" onclick="downloadEverything()" style="height:44px;padding:0 22px">${ic('download',18)}Download Everything</button>
+   <div class="xs muted" style="margin-top:8px">178.3 GB downloadable · about 1 h 3 min</div>
+  </div>
+ </div>
+ <div class="grid4">
+  ${svc('photos','Photos','photo','#FF9500','41,318 items','151.3 GB · 2,906 videos',`<div class="mosaic">${MONTHS[0].items.slice(0,6).map(t=>`<i style="${tileBg(t)}"></i>`).join('')}</div>`)}
+  ${svc('albums','Albums','albums','#FF2D55','21 albums','10 yours · 8 media types · 3 shared · 8 memories','')}
+  ${svc('drive','iCloud Drive','folder','#007AFF',fmtN(DRIVE.count)+' files',fmtMB(DRIVE.mb)+' · '+DRIVE.kids.filter(k=>k.type==='folder').length+' folders','')}
+  ${svc('extras','Contacts & More','contacts','#8E8E93','1,284 contacts','4 calendars · 3 reminder lists','')}
+ </div>
+ <div class="grid3">
+  <div class="card p"><h3>Smart Downloads</h3><div class="muted sm" style="margin:2px 0 8px">One click picks the right items</div>
+   ${qa('list','#34C759','Everything, in batches','Pick a batch size: 500 items, 10 GB, a month or a year',"S.opt.batch.mode='count';S.opt.batch.size=500;downloadEverything()")}
+   ${qa('sparkles','#5856D6','Only what’s new','1,142 items · 5.8 GB since 21 Dec','smartNew()')}
+   ${qa('film','#AF52DE','All videos','2,906 videos · 68.3 GB','S.sel.albums.add(\'s2\');openReview()')}
+   ${qa('calendar','#FF9500','This year (2026)','4,920 items · 24.8 GB','S.sel.years.add(\'2026\');openReview()')}
+   ${qa('heart','#FF2D55','Favorites','1,842 items · 7.9 GB','S.sel.albums.add(\'s1\');openReview()')}
+  </div>
+  <div class="card p"><h3>This PC</h3><div class="muted sm" style="margin-top:2px">Where your files will go</div>
+   ${DESTS.map((x,i)=>`<div class="disk"><div class="dl"><span style="display:flex;gap:6px;align-items:center">${ic('disk',14)}${x.label}</span><span class="muted">${fmtMB(x.free)} free</span></div><div class="dbar"><i style="width:${(x.total-x.free)/x.total*100}%;background:${x.free<178.3*GB?'#FF9500':'var(--text3)'}"></i><i style="width:${Math.min(178.3*GB,x.free)/x.total*100}%;background:var(--accent);opacity:.35"></i></div>
+   ${x.free>=178.3*GB?`<div class="okline" style="color:var(--green)">${ic('check',13,2.4)}<span style="color:var(--text2)">Room for your whole library</span></div>`:`<div class="okline" style="color:var(--orange)">${ic('warn',13,2)}<span style="color:var(--text2)">Not enough room for everything</span></div>`}</div>`).join('')}
+  </div>
+  <div class="card p"><h3>Recent Activity</h3><div class="muted sm" style="margin:2px 0 8px">Every file checked after download</div>
+   ${recent.map((h,i)=>qa(h.status==='ok'?'check':'warn',h.status==='ok'?'#34C759':'#FF9500',h.title,h.when+' · '+fmtMB(h.mb),`go('history');setTimeout(()=>openHistory(${i}),50)`)).join('')}
+  </div>
+ </div>
+ <div class="banner info">${ic('info',16)}<span><b>Can’t be downloaded: iPhone backups (1.5 GB).</b> Apple only lets device backups be restored to an iPhone or iPad, so Astryx shows them but leaves them out of “Download Everything”.</span></div>
+ </div>`};
+function svc(page,title,icon,color,big,sub,extra){return `<div class="card svc" onclick="go('${page}')"><div class="si" style="background:${color}">${ic(icon,19,1.9)}</div><div class="muted sm" style="font-weight:500">${title}</div><div class="big">${big}</div><div class="sm muted">${sub}</div>${extra}<div class="row" style="margin-top:auto;padding-top:14px"><button class="btn" style="flex:1" onclick="event.stopPropagation();go('${page}')">Browse</button></div></div>`}
+function qa(icon,color,t,d,on){return `<div class="qa" onclick="${on}"><div class="qi" style="background:${color}">${ic(icon,16,2)}</div><div style="min-width:0"><div class="t">${esc(t)}</div><div class="d">${esc(d)}</div></div>${ic('chevR',14,2,'chev')}</div>`}
+function downloadEverything(){YEARS.forEach(Y=>S.sel.years.add(Y.y));S.sel.drive.clear();S.sel.drive.add('');['h1','h2','h3'].forEach(i=>S.sel.albums.add(i));Object.keys(EXTRAS).forEach(k=>S.sel.extras.add(k));S.sel.tiles.clear();refreshSel();openReview()}
+function smartNew(){S.sel.smart.add('new');refreshSel();openReview()}
+
+const FILTERS=[['all','All',null],['photo','Photos','photo'],['live','Live','live'],['video','Videos','film'],['raw','RAW','aperture'],['fav','Favorites','heart'],['shot','Screenshots','shot']];
+VIEWS.photos=()=>{ORDER=[];
+ if(S.pv==='years')return `<div class="pad"><div class="banner info" style="margin:0 0 16px">${ic('info',16)}<span><b>Tip:</b> picking whole years is the easiest way to back up 150 GB in a few big batches. Each card shows the full count and size.</span></div><div class="years">${YEARS.map(Y=>{const s=S.sel.years.has(Y.y);return `<div class="ycard ${s?'sel':''}" onclick="toggleYear('${Y.y}')"><div class="mz">${Y.h.map((h,i)=>`<i style="${tileBg({h1:h,h2:(h+50)%360,sx:30+i*20,sy:25,hill:40+i*10,type:'photo'})}"></i>`).join('')}</div><div class="ck">${ic('check',14,3)}</div><div class="yt"><b>${Y.label||Y.y}</b><span>${fmtN(Y.n)} items · ${fmtMB(Y.mb)} · ${fmtN(Y.v)} videos</span></div></div>`}).join('')}</div></div>`;
+ let h=`<div class="chips">${FILTERS.map(([k,l,i])=>`<button class="chip ${S.pf===k?'on':''}" onclick="S.pf='${k}';renderContent(false)">${i?ic(i,12,2):''}${l}</button>`).join('')}<span class="spacer"></span><span class="xs muted">Prototype shows a sample of each month</span></div>`;
+ if(S.pv==='months'){MONTHS.forEach(M=>{const its=M.items.filter(filt);if(!its.length)return;const free=its.filter(t=>!S.sel.years.has(t.year));const all=free.length?free.every(isTileSel):true;
+  h+=`<div class="mhead"><div><b>${M.label}</b><span class="muted sm"> · ${its.length} items · ${fmtMB(its.reduce((a,t)=>a+t.mb,0))}</span></div><button class="link" onclick="selMonth(${M.k})">${all?'Deselect':'Select'}</button></div><div class="pgrid">${its.map(tileHTML).join('')}</div>`})}
+ else{h+=`<div class="pgrid" style="padding-top:14px">${MONTHS.flatMap(M=>M.items).filter(filt).map(tileHTML).join('')}</div>`}
+ return h+'<div style="height:110px"></div>'};
+function tileHTML(t){ORDER.push(t.id);const imp=tileImplied(t);const s=!imp&&S.sel.tiles.has(t.id);
+ const bd=t.days?`<span class="tag ${t.days<=5?'red':''}">${t.days} DAY${t.days>1?'S':''}</span>`:t.type==='video'?`${ic('film',12,2)}${Math.floor(t.dur/60)}:${String(t.dur%60).padStart(2,'0')}`:t.type==='live'?`<span class="tag">LIVE</span>`:t.type==='raw'?`<span class="tag">RAW</span>`:'';
+ return `<div class="tile ${s?'sel':''} ${imp?'implied':''}" style="${tileBg(t)}" onclick="clickTile(event,'${t.id}')" title="${esc(t.name)} · ${fmtMB(t.mb)}">${t.fav?`<span class="fav">${ic('heartF',13)}</span>`:''}${bd?`<span class="bd">${bd}</span>`:''}<span class="ck">${ic('check',13,3)}</span></div>`}
+
+VIEWS.albums=()=>{const list=Object.values(ALBUMS).filter(a=>a.tab===S.albTab);
+ let pre='';if(S.albTab==='shared')pre=`<div class="banner warn" style="margin:0 0 18px">${ic('warn',16)}<span><b>Shared albums are stored smaller by Apple.</b> Photos in shared albums are kept at up to 2048 pixels and videos at 720p, so that is the best quality available for them. Your own copies in Photos are full resolution.</span></div>`;
+ if(S.albTab==='smart')pre=`<div class="banner info" style="margin:0 0 18px">${ic('info',16)}<span>Media types overlap with your years and albums. Astryx downloads each photo <b>once</b> even if you select it in several places.</span></div>`;
+ return `<div class="pad">${pre}<div class="agrid">${list.map(a=>{const s=S.sel.albums.has(a.id);const cover=a.icon?`background:linear-gradient(150deg,${a.color}cc,${a.color})`:tileBg({h1:a.h,h2:(a.h+60)%360,sx:70,sy:25,hill:30,type:'photo'});
+  return `<div class="acard ${s?'sel':''}" onclick="openColl('${a.id}')"><div class="acover" style="${cover}">${a.icon?ic(a.icon,46,1.4):''}<span class="ck" title="Select whole album" onclick="event.stopPropagation();toggleAlbum('${a.id}')">${ic('check',13,3)}</span><span class="open-hint">Open ›</span></div><div class="an">${esc(a.name)}${a.id==='s9'?' '+ic('lock',11,2):''}</div><div class="am">${fmtN(a.n)} items · ${fmtMB(a.mb)}</div></div>`}).join('')}</div></div>`};
+
+VIEWS.collection=()=>{ORDER=[];const a=ALBUMS[S.coll];
+ if(a.id==='s9'&&!S.opt.hidden)return `<div class="gate"><div class="bigicon">${ic('eyeoff',38,1.5)}</div><h3>Hidden Album is Locked</h3><p>Unlock with Windows Hello to see and download your ${fmtN(a.n)} hidden photos. Astryx locks it again when you close the app.</p><button class="btn primary lg" id="unlockBtn" onclick="unlockHidden()">${ic('lock',15,2)}Unlock with Windows Hello</button></div>`;
+ const tiles=albumTiles(a);const sample=tiles.length<a.n?`Showing ${tiles.length} of ${fmtN(a.n)} items in this prototype`:'';
+ const B={
+  s10:`<div class="banner warn" style="margin:0 0 14px">${ic('warn',16)}<span><b>Apple permanently erases these after 30 days.</b> The badge on each item shows the days left. Download now to keep a copy; nothing is restored to your iCloud library.</span></div>`,
+  s9:`<div class="banner info" style="margin:0 0 14px">${ic('eyeoff',16)}<span><b>Unlocked for this session.</b> Hidden photos download to their own “Hidden” folder so they don’t mix into your year folders.</span></div>`,
+  r1:`<div class="banner info" style="margin:0 0 14px">${ic('clock',16)}<span>Everything added to iCloud in the <b>last 30 days</b>, newest first. Handy for a quick top-up backup.</span></div>`,
+  s1:`<div class="banner info" style="margin:0 0 14px">${ic('heart',16)}<span>Photos and videos you marked with a heart on any device.</span></div>`};
+ let pre=B[a.id]||(a.tab==='shared'?`<div class="banner warn" style="margin:0 0 14px">${ic('warn',16)}<span><b>Shared albums are stored smaller by Apple.</b> Up to 2048 pixels for photos and 720p for video. That is the best quality available here.</span></div>`:'');
+ return `<div class="pad" style="padding-bottom:0">${pre}${sample?`<div class="xs muted" style="margin-bottom:8px">${sample} · click photos to pick some, or select the whole album</div>`:''}</div><div class="pgrid">${tiles.map(tileHTML).join('')}</div><div style="height:110px"></div>`};
+VIEWS.memories=()=>`<div class="pad"><div class="banner info" style="margin:0 0 16px">${ic('memories',16)}<span><b>Each memory downloads into its own folder</b>, for example <i>Memories\\Ladakh Road Trip</i>. Photos you already have are linked, not downloaded twice. Apple’s music slideshows can’t be exported, only the photos and videos in them.</span></div>
+ <div class="mgrid">${MEMORIES.map(m=>{const s=S.sel.memories.has(m.id);return `<div class="mcard ${s?'sel':''}" onclick="toggleMemory('${m.id}')"><div class="mz">${m.h.map((h,i)=>`<i style="${tileBg({h1:h,h2:(h+50)%360,sx:30+i*20,sy:22,hill:35+i*15,type:'photo'})}"></i>`).join('')}</div><span class="play">${ic('play',11)}Memory</span><div class="ck">${ic('check',14,3)}</div><div class="mt"><b>${esc(m.title)}</b><span>${m.sub} · ${fmtN(m.n)} items · ${fmtMB(m.mb)}</span></div></div>`}).join('')}</div></div>`;
+VIEWS.links=()=>`<div class="pad"><div class="banner info" style="margin:0 0 16px">${ic('linkcloud',16)}<span><b>iCloud Links</b> are photos you shared with a link instead of an album. Links stop working after 30 days. Astryx saves each one into a folder named after the link, so you keep what you sent and to whom.</span></div>
+ <div class="card">${LINKS.map(l=>{const s=S.sel.links.has(l.id);const exp=!l.days;const pill=exp?'<span class="pill">Expired</span>':l.days<=7?`<span class="pill orange">Expires in ${l.days} days</span>`:`<span class="pill green">Expires in ${l.days} days</span>`;
+  return `<div class="lkrow ${exp?'exp':''}"><span class="cb ${s?'on':''}" onclick="toggleLink('${l.id}')" style="${exp?'opacity:.4;cursor:not-allowed':''}">${s?ic('check',11,3.2):''}</span>
+  <div class="lkthumb">${[0,1,2,3].map(i=>`<i style="${tileBg({h1:(l.h+i*25)%360,h2:(l.h+i*25+60)%360,sx:60,sy:25,hill:30+i*10,type:'photo'})}"></i>`).join('')}</div>
+  <div style="min-width:0"><div class="fn">${esc(l.title)}</div><div class="fs">${fmtN(l.n)} items · ${fmtMB(l.mb)} · shared ${l.created}</div></div>
+  <div>${pill}</div>
+  <div style="text-align:right">${exp?'<span class="xs muted">Originals in Library</span>':`<button class="btn" onclick="toast('Link copied to clipboard','ok')">${ic('copy',13)}Copy Link</button>`}</div></div>`}).join('')}</div></div>`;
+function openFolder(p){S.dpath=p;S.dq='';renderToolbar();renderContent(true)}
+VIEWS.drive=()=>{const n=DMAP[S.dpath];let kids=n.kids;if(S.dq)kids=kids.filter(k=>k.name.toLowerCase().includes(S.dq.toLowerCase()));
+ const anc=driveAnc(n)||(S.sel.drive.has(S.dpath)?n:null);
+ return `<div class="dtable"><div class="drow hd"><span></span><span>Name</span><span>Date Modified</span><span style="text-align:right;padding-right:20px">Size</span><span>Kind</span></div>
+ ${kids.length?kids.map(k=>{const own=S.sel.drive.has(k.path);const imp=!own&&!!anc;const mixed=!own&&!imp&&k.type==='folder'&&driveDesc(k);
+  return `<div class="drow ${own||imp?'sel':''}"><span><span class="cb ${own?'on':imp?'implied':mixed?'mixed':''}" onclick="toggleDrive('${esc(k.path)}')">${own||imp?ic('check',11,3.2):mixed?'<b style="font-size:11px;line-height:1">–</b>':''}</span></span>
+  <span class="dname ${k.type==='folder'?'folder':''}" ${k.type==='folder'?`onclick="openFolder('${esc(k.path)}')"`:`onclick="toggleDrive('${esc(k.path)}')"`}>${k.type==='folder'?FOLDER_SVG:fileIcon(k.ext)}<span>${esc(k.name)}</span>${k.type==='folder'?`<span class="xs muted" style="flex:none">${fmtN(k.count)} items</span>`:''}</span>
+  <span class="dcell">${k.date}</span><span class="dcell r">${fmtMB(k.mb)}</span><span class="dcell">${k.type==='folder'?'Folder':KIND[k.ext]||'Document'}</span></div>`}).join(''):`<div class="empty"><h3>No matches</h3>Nothing in this folder matches “${esc(S.dq)}”.</div>`}
+ </div><div class="pad" style="padding-top:12px"><div class="xs muted">Click a folder name to open it · tick the box to include it with everything inside</div></div>`};
+
+VIEWS.extras=()=>{const cb=k=>{const on=S.sel.extras.has(k);return `<span class="cb ${on?'on':''}" onclick="toggleExtra('${k}')">${on?ic('check',11,3.2):''}</span>`};
+ const grp=(g,title,icon,color,fmt)=>{const ks=Object.keys(EXTRAS).filter(k=>EXTRAS[k].group===g);const all=ks.every(k=>S.sel.extras.has(k));
+  return `<div class="card p"><div style="display:flex;gap:12px;align-items:center"><div class="svc" style="padding:0;cursor:default"><div class="si" style="background:${color};margin:0">${ic(icon,19)}</div></div><div style="flex:1"><h3>${title}</h3><div class="muted sm">${fmt}</div></div><button class="btn" onclick="toggleExtraGroup('${g}')">${all?'Deselect All':'Select All'}</button></div><div style="margin-top:10px">${ks.map(k=>{const e=EXTRAS[k];return `<div class="lrow">${cb(k)}<span class="dot" style="background:${e.color}"></span><span style="flex:1">${e.label}</span><span class="muted sm">${fmtN(e.n)} ${g==='cal'?'events':'items'}</span></div>`}).join('')}</div></div>`};
+ const na=[['note','Notes','Apple doesn’t offer outside apps a reliable way to read Notes. Export them from the Notes app on a Mac or iPhone.'],['msg','Messages','End-to-end encrypted and only readable on your Apple devices.'],['mail','iCloud Mail','Use any email app over IMAP. Astryx can show you the settings.'],['key','Passwords & Keychain','End-to-end encrypted. Use the Passwords app to export them.'],['heart','Health','End-to-end encrypted and stored only on your devices.']];
+ return `<div class="pad"><div class="two">
+  <div class="card p"><div style="display:flex;gap:12px;align-items:center"><div class="si" style="width:36px;height:36px;border-radius:9px;display:grid;place-items:center;color:#fff;background:#8E8E93">${ic('contacts',19)}</div><div style="flex:1"><h3>Contacts</h3><div class="muted sm">1,284 contacts · photos included</div></div>${cb('contacts')}</div>
+   <div class="lrow" style="margin-top:10px"><span style="flex:1">Format</span><div class="seg"><button class="on">vCard (.vcf)</button><button onclick="toast('CSV for Excel / Google Contacts selected','ok');this.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===this))">CSV</button></div></div>
+   <div class="lrow"><span style="flex:1">Split into one file per contact</span><label class="switch"><input type="checkbox"><i></i></label></div>
+   <div class="lrow"><span style="flex:1">Include contact photos</span><label class="switch"><input type="checkbox" checked><i></i></label></div></div>
+  ${grp('cal','Calendars','calendar','#FF3B30','Saved as .ics, opens in Outlook or Google Calendar')}
+  ${grp('rem','Reminders','list','#FF9500','Saved as CSV with due dates and notes')}
+  <div class="card p na"><h3>Not available</h3><div class="muted sm" style="margin-bottom:6px">Shown so you know, rather than hidden</div>${na.map(([i,t,d])=>`<div class="lrow" style="align-items:flex-start">${ic(i,18)}<div><div style="font-weight:500">${t}</div><div class="xs muted" style="line-height:1.4;margin-top:1px">${d}</div></div></div>`).join('')}</div>
+ </div></div>`};
+
+/* ---------- review sheet ---------- */
+function openReview(){if(!selCount()){toast('Select something first — photos, albums, folders or contacts','info');return}
+ renderReview();$('#sheetWrap').classList.add('open');setGuide('review')}
+/* ---------- batches ----------
+   timeline(): spreads the selection over months, newest first. Photos picked by year use that
+   year's month weights; albums, memories and links are spread like the whole library;
+   Drive and contacts have no photo date, so they go last as their own group. */
+function timeline(s){const map={};const add=(y,m,n,mb)=>{const k=y+'-'+String(m+1).padStart(2,'0');(map[k]||(map[k]={key:k,y,m,n:0,mb:0}));map[k].n+=n;map[k].mb+=mb};
+ const other={n:0,mb:0};let sN=0,sMB=0;
+ S.sel.years.forEach(y=>{const Y=YEARS.find(v=>v.y===y);MW[y].forEach((w,m)=>add(y,m,Y.n*w,Y.mb*w))});
+ S.sel.tiles.forEach(id=>{const t=TILES[id];if(tileImplied(t))return;if(t.mk!==undefined){const M=MONTHS[t.mk];add(M.year,MNAMES.indexOf(M.label.split(' ')[0]),1,t.mb)}else{sN++;sMB+=t.mb}});
+ s.groups.forEach(g=>{if(['albums','smart','memories','links'].includes(g.kind)){sN+=g.n;sMB+=g.mb}else if(g.kind==='drive'||g.kind==='extras'){other.n+=g.n;other.mb+=g.mb}});
+ if(sN)YEARS.forEach(Y=>{const sh=Y.n/PHOTOS_TOTAL.n;MW[Y.y].forEach((w,m)=>add(Y.y,m,sN*sh*w,sMB*sh*w))});
+ const months=Object.values(map).sort((a,b)=>b.key.localeCompare(a.key));months.forEach(x=>{x.label=MNAMES[x.m].slice(0,3)+' '+x.y;x.full=MNAMES[x.m]+' '+x.y});
+ return{months,other}}
+function computeBatches(s){const B=S.opt.batch;const tl=timeline(s);const months=tl.months.slice();if(B.order==='old')months.reverse();const out=[];
+ const otherB=()=>{if(tl.other.n)out.push({label:'iCloud Drive & contacts',range:'No photo date, so kept together',n:tl.other.n,mb:tl.other.mb})};
+ if(B.mode==='one')return[{label:'Everything',range:'',n:s.n,mb:s.mb}];
+ if(B.mode==='month'){months.forEach(m=>{if(m.n>=.5)out.push({label:m.full,range:'',n:m.n,mb:m.mb})});otherB();return out}
+ if(B.mode==='year'){const ys={},ord=[];months.forEach(m=>{if(!ys[m.y]){ys[m.y]={label:YEARS.find(v=>v.y===m.y).label||m.y,range:'',n:0,mb:0};ord.push(m.y)}ys[m.y].n+=m.n;ys[m.y].mb+=m.mb});ord.forEach(y=>out.push(ys[y]));otherB();return out}
+ /* by count or by size: walk the months like one long list and cut it every N items / N GB */
+ const byN=B.mode==='count';const cap=byN?Math.max(1,B.size):Math.max(.5,B.gb)*GB;
+ const stream=months.map(m=>({label:m.label,n:m.n,mb:m.mb}));if(tl.other.n)stream.push({label:'Drive & contacts',n:tl.other.n,mb:tl.other.mb});
+ let cur=null;for(const m of stream){let rn=m.n,rm=m.mb;let guard=0;while(rn>1e-6&&guard++<200000){if(!cur){cur={n:0,mb:0,from:m.label,to:m.label};out.push(cur)}
+  const room=byN?cap-cur.n:cap-cur.mb;const have=byN?rn:rm;const take=Math.min(room,have);const f=take/have;cur.n+=rn*f;cur.mb+=rm*f;cur.to=m.label;rn-=rn*f;rm-=rm*f;
+  if((byN?cur.n:cur.mb)>=cap-1e-6)cur=null;if(out.length>2000)break}if(out.length>2000)break}
+ out.forEach((b,i)=>{b.label='Batch '+(i+1);b.range=b.from===b.to?b.from:b.from+' – '+b.to});return out}
+function batchSection(s){const B=S.opt.batch;const N=Math.max(1,Math.round(s.n));
+ const mseg=`<div class="seg">${[['one','All at Once'],['count','By Count'],['size','By Size'],['month','By Month'],['year','By Year']].map(([v,l])=>`<button class="${B.mode===v?'on':''}" onclick="S.opt.batch.mode='${v}';renderReview()">${l}</button>`).join('')}</div>`;
+ const presetsN=[100,250,500,1000,2500].map(v=>`<button class="chip ${B.size===v?'on':''}" onclick="S.opt.batch.size=${v};renderReview()">${fmtN(v)}</button>`).join('');
+ const presetsG=[5,10,25,50].map(v=>`<button class="chip ${B.gb===v?'on':''}" onclick="S.opt.batch.gb=${v};renderReview()">${v} GB</button>`).join('');
+ const sw=(k,l,d)=>`<div class="srow"><div class="lbl">${l}<div class="d">${d}</div></div><label class="switch"><input type="checkbox" ${B[k]?'checked':''} onchange="S.opt.batch.${k}=this.checked;renderReview()"><i></i></label></div>`;
+ return `<div class="grp-t">Batches</div><div class="group">
+  <div class="srow"><div class="lbl">Download in batches<div class="d">Smaller chunks you can check, pause, or move to another drive in between</div></div></div>
+  <div class="srow" style="padding-top:0">${mseg}</div>
+  ${B.mode==='count'?`<div class="srow"><div class="lbl">Items per batch</div><input class="tf sm num" id="bSize" type="number" min="1" max="${N}" value="${B.size}" oninput="batchInput('size',this.value)"><span class="muted sm">or split into</span><input class="tf sm num" id="bCount" type="number" min="1" max="${N}" value="${Math.ceil(N/Math.max(1,B.size))}" oninput="batchInput('count',this.value)"><span class="muted sm">batches</span></div><div class="presets">${presetsN}</div>`:''}
+  ${B.mode==='size'?`<div class="srow"><div class="lbl">Size of each batch<div class="d">Handy for a USB stick, or a drive you swap when it fills up</div></div><input class="tf sm num" id="bGb" type="number" min="0.5" step="0.5" value="${B.gb}" oninput="batchInput('gb',this.value)"><span class="muted sm">GB</span></div><div class="presets">${presetsG}</div>`:''}
+  ${B.mode==='month'?`<div class="srow"><div class="lbl xs muted" style="font-size:12px">One batch per month the photos were taken. Months with no photos are skipped.</div></div>`:''}
+  ${B.mode==='year'?`<div class="srow"><div class="lbl xs muted" style="font-size:12px">One batch per year the photos were taken.</div></div>`:''}
+  ${B.mode!=='one'?`<div class="srow"><div class="lbl">Order</div><div class="seg">${[['new','Newest First'],['old','Oldest First']].map(([v,l])=>`<button class="${B.order===v?'on':''}" onclick="S.opt.batch.order='${v}';renderReview()">${l}</button>`).join('')}</div></div>
+  ${sw('pause','Pause after each batch','Check the files or free up space, then press Resume to start the next one')}
+  ${sw('folders','Put each batch in its own folder',B.mode==='count'||B.mode==='size'?'Batch 001, Batch 002 and so on':'Named after the month or year')}
+  <div id="batchPrev"></div>`:''}</div>`}
+function batchInput(k,v){const B=S.opt.batch;const s=selSummary();const N=Math.max(1,Math.round(s.n));const x=parseFloat(v);if(!(x>0))return;
+ if(k==='size'){B.size=Math.min(N,Math.round(x));const c=$('#bCount');if(c)c.value=Math.ceil(N/B.size)}
+ if(k==='count'){const n=Math.min(N,Math.round(x));B.size=Math.ceil(N/n);const z=$('#bSize');if(z)z.value=B.size}
+ if(k==='gb')B.gb=x;
+ document.querySelectorAll('.presets .chip').forEach(c=>c.classList.remove('on'));renderBatchPrev()}
+function batchCount(s,bs){const B=S.opt.batch;return B.mode==='count'?Math.max(1,Math.ceil(s.n/B.size-1e-9)):B.mode==='size'?Math.max(1,Math.ceil(s.mb/(B.gb*GB)-1e-9)):bs.length}
+function renderBatchPrev(){const el=$('#batchPrev');if(!el)return;const s=selSummary();const bs=computeBatches(s);const n=batchCount(s,bs);const avgN=s.n/n,avgMB=s.mb/n;const show=bs.slice(0,60);
+ const strip=n<=120?bs.map(b=>`<i style="flex:${Math.max(.2,b.mb)}"></i>`).join(''):'';
+ el.innerHTML=`<div class="srow" style="display:block;padding:10px 14px 4px"><div style="display:flex;align-items:baseline;gap:8px"><b style="font-size:15px">${fmtN(n)} batch${n>1?'es':''}</b><span class="muted sm">about ${fmtN(avgN)} items · ${fmtMB(avgMB)} each · roughly ${fmtDur(avgMB/48)} per batch</span></div>
+  ${strip?`<div class="bstrip prev">${strip}</div>`:''}
+  ${n>1000?`<div class="banner warn" style="margin:8px 0 4px">${ic('warn',16)}<span><b>That’s a lot of batches.</b> Each batch has a short start-up pause, so try a bigger number.</span></div>`:''}</div>
+  <div class="blist">${show.map((b,i)=>`<div class="brow"><span class="bn">${i+1}</span><span class="bl">${esc(b.label)}${b.range?` <span class="muted">· ${esc(b.range)}</span>`:''}</span><span class="muted">${fmtN(b.n)} items</span><span class="muted" style="text-align:right">${fmtMB(b.mb)}</span></div>`).join('')}${n>60?`<div class="brow"><span></span><span class="muted">…and ${fmtN(n-60)} more batches</span></div>`:''}</div>`;
+ const ft=$('#footBatch');if(ft)ft.textContent=n>1?` · ${fmtN(n)} batches`:''}
+function renderReview(){const s=selSummary();const d=DESTS[S.dest];const fits=s.mb<=d.free;const o=S.opt;
+ const sample0=o.structure==='ym'?`${d.path}\\Photos\\2024\\03 March\\IMG_4821.HEIC`:o.structure==='ymd'?`${d.path}\\Photos\\2024\\2024-03-11\\IMG_4821.HEIC`:o.structure==='album'?`${d.path}\\Albums\\Ladakh Road Trip\\IMG_4821.HEIC`:`${d.path}\\IMG_4821.HEIC`;
+ const bp=o.batch.mode!=='one'&&o.batch.folders?(o.batch.mode==='month'?'March 2024\\':o.batch.mode==='year'?'2024\\':'Batch 007\\'):'';
+ const sample=bp?sample0.replace(d.path+'\\',d.path+'\\'+bp):sample0;
+ const hasPhotos=s.groups.some(g=>['photos','albums','smart','memories','links'].includes(g.kind)),hasDrive=s.groups.some(g=>g.kind==='drive');
+ const sw=(k,label,desc,dis)=>`<div class="srow"><div class="lbl">${label}${desc?`<div class="d">${desc}</div>`:''}</div><label class="switch"><input type="checkbox" ${o[k]?'checked':''} ${dis?'disabled':''} onchange="S.opt.${k}=this.checked;renderReview()"><i></i></label></div>`;
+ const seg=(k,opts)=>`<div class="seg">${opts.map(([v,l])=>`<button class="${o[k]===v?'on':''}" onclick="S.opt.${k}='${v}';renderReview()">${l}</button>`).join('')}</div>`;
+ $('#sheet').innerHTML=`<div class="sh-h"><div class="appicon" style="width:40px;height:40px;border-radius:10px">${APPICON(24)}</div><div><h2>Review Download</h2><div class="muted sm">${fmtN(s.n)} items · ${fmtMB(s.mb)} · original quality</div></div></div>
+ <div class="sh-b">
+  <div class="grp-t">What you selected</div>
+  <div class="group">${s.groups.map(g=>`<div class="srow"><div class="si2" style="background:${g.color}">${ic(g.icon,14,2)}</div><div class="lbl">${esc(g.label)}<div class="d">${esc(g.detail)}</div></div><span class="val">${fmtN(g.n)} items</span><span class="val" style="width:70px;text-align:right">${fmtMB(g.mb)}</span></div>`).join('')}
+   <div class="srow total"><div class="lbl">Total</div><span class="val" style="color:var(--text)">${fmtN(s.n)} items</span><span class="val" style="width:70px;text-align:right;color:var(--text)">${fmtMB(s.mb)}</span></div></div>
+  ${batchSection(s)}
+  <div class="grp-t">Save to</div>
+  <div class="group"><div class="srow"><div class="si2" style="background:#636366">${ic('disk',14,2)}</div><div class="lbl">${esc(d.path)}<div class="d">${d.label} · ${fmtMB(d.free)} free</div></div><button class="btn" onclick="S.dest=(S.dest+1)%DESTS.length;renderReview()">Change…</button></div>
+   <div class="srow" style="display:block;padding:10px 14px 12px"><div class="dbar" style="height:9px"><i style="width:${(d.total-d.free)/d.total*100}%;background:var(--text3)"></i><i style="width:${Math.min(s.mb,d.free)/d.total*100}%;background:${fits?'var(--accent)':'var(--red)'}"></i></div>
+   <div class="xs muted" style="display:flex;justify-content:space-between;margin-top:6px"><span>Used ${fmtMB(d.total-d.free)}</span><span style="color:${fits?'var(--accent)':'var(--red)'};font-weight:600">This download ${fmtMB(s.mb)}</span><span>${fits?'Free after: '+fmtMB(d.free-s.mb):'Short by '+fmtMB(s.mb-d.free)}</span></div></div></div>
+  ${fits?'':`<div class="banner warn" style="margin:-4px 0 14px">${ic('warn',16)}<span><b>Not enough space on ${d.label}.</b> Pick another drive, or select fewer items.</span></div>`}
+  ${hasPhotos?`<div class="grp-t">Folders</div><div class="group"><div class="srow"><div class="lbl">Arrange photos</div>${seg('structure',[['ym','Year / Month'],['ymd','Year / Day'],['album','By Album'],['flat','One Folder']])}</div><div class="srow" style="display:block"><div class="xs muted">Example</div><div class="path">${esc(sample)}</div></div></div>
+  <div class="grp-t">Photo options</div><div class="group">
+   <div class="srow"><div class="lbl">Original quality<div class="d">Full-resolution HEIC, RAW, ProRes and 4K video, exactly as captured</div></div><span class="pill green">${ic('check',11,3)}Always on</span></div>
+   ${sw('live','Live Photo videos','Saves the short .MOV clip next to each Live Photo')}
+   <div class="srow"><div class="lbl">Edited photos<div class="d">Download the unedited original, your edit, or both</div></div>${seg('edited',[['orig','Original'],['edit','Edited'],['both','Both']])}</div>
+   ${sw('jpg','Also save a JPG copy','HEIC stays untouched. JPG copies open everywhere on Windows')}
+   ${sw('exif','Keep date taken','Sets each file’s Windows date to the date the photo was taken')}</div>`:''}
+  ${hasDrive?`<div class="grp-t">iCloud Drive</div><div class="group"><div class="srow"><div class="lbl">Pages, Numbers &amp; Keynote files<div class="d">These Apple formats don’t open on Windows without conversion</div></div>${seg('iwork',[['orig','Original'],['pdf','PDF'],['office','Office']])}</div></div>`:''}
+  <div class="grp-t">Behaviour</div><div class="group">
+   ${sw('skip','Skip files I already have','Checks name, size and checksum, so a stopped download can be restarted safely')}
+   ${sw('awake','Keep PC awake until done','')}</div>
+ </div>
+ <div class="sh-f"><span class="muted sm" style="margin-right:auto">${ic('clock',13)} About ${fmtDur(s.mb/48)} at ~48 MB/s<span id="footBatch"></span></span><button class="btn" onclick="closeSheet()">Cancel</button><button class="btn primary" ${fits?'':'disabled'} onclick="startDownload()">${ic('download',15)}Start Download</button></div>`;
+ renderBatchPrev()}
+function closeSheet(silent){$('#sheetWrap').classList.remove('open');if(!silent&&S.authed)setGuide(guideId())}
+function startDownload(){const s=selSummary();const hasDrive=s.groups.some(g=>g.kind==='drive');const title=s.groups.map(g=>g.short).join(' + ');const B=S.opt.batch;
+ let bs=null;if(B.mode!=='one'){bs=computeBatches(s);const n=batchCount(s,bs);
+  if(bs.length<n){/* too many to list: make evenly sized batches */const k=s.n/n;bs=Array.from({length:n},(_,i)=>({label:'Batch '+(i+1),range:'',n:k,mb:s.mb/n}))}}
+ addJob(title,s.mb,s.n,hasDrive,bs,B.mode!=='one'&&B.pause,B.mode);clearSel(false);closeSheet(true);go('transfers');
+ toast(`Started: ${fmtN(s.n)} items · ${fmtMB(s.mb)}${bs?` in ${fmtN(bs.length)} batches`:''}`,'ok')}
+
+/* ---------- transfers ---------- */
+const T={job:null,running:true,active:[],queued:[],failed:[],recent:[],speed:0,hist:[],ff:1,seq:5200,failOnce:false};
+function addJob(title,mb,n,drive,batches,pauseEach,mode){const nb=batches&&batches.length?batches:[{label:title,range:'',n,mb}];
+ if(T.job&&T.job.state!=='done'){T.job.title+=' + '+title;T.job.totalMB+=mb;T.job.totalItems+=n;T.job.drive=T.job.drive||drive;T.job.batches=T.job.batches.concat(nb);T.job.pauseEach=T.job.pauseEach||!!pauseEach}
+ else{T.job={title,totalMB:mb,totalItems:n,doneMB:0,doneItems:0,state:'running',drive,start:Date.now(),batches:nb,pauseEach:!!pauseEach,mode:mode||'one',doneB:0};T.active=[];T.queued=[];T.failed=[];T.recent=[];T.hist=[];T.failOnce=false}
+ let c=0;T.job.batches.forEach(b=>{c+=b.mb;b.end=c});T.running=true;T.pauseReason='';fillQueue()}
+/* number of finished batches */
+function batchesDone(j){let k=0;for(const b of j.batches){if(j.doneMB>=b.end-1e-6)k++;else break}return k}
+function genFile(){const id='f'+(T.seq++);if(T.job.drive&&R()<.35){const p=pick(POOL);return{id,name:p[0],ext:p[1],mb:.3+R()*(['mp4','zip','key'].includes(p[1])?500:25),done:0,where:'iCloud Drive/'+pick(['Documents/Work','Downloads','Projects/Design assets','Desktop']),kind:'file'}}
+ const r=R();const type=r<.6?'photo':r<.8?'live':r<.93?'video':'raw';const mb=type==='photo'?2+R()*4:type==='live'?4+R()*5:type==='video'?60+R()*500:25+R()*20;const h=ri(0,360);
+ return{id,name:`IMG_${T.seq}.${type==='video'?'MOV':type==='raw'?'DNG':'HEIC'}`,mb,done:0,where:`Photos/${pick(['2024/03 March','2024/07 July','2025/01 January','2026/11 November'])}`,kind:type,t:{h1:h,h2:(h+60)%360,sx:60,sy:25,hill:30,type:'photo'}}}
+function fillQueue(){if(!T.job||T.job.state==='done')return;while(T.queued.length<10)T.queued.push(genFile());while(T.active.length<S.set.conc&&T.queued.length)T.active.push(T.queued.shift())}
+function seedJob(){const Y=YEARS.find(v=>v.y==='2024');const bs=MW['2024'].map((w,m)=>({label:MNAMES[m]+' 2024',range:'',n:Y.n*w,mb:Y.mb*w})).reverse();
+ addJob('Photos · 2024 by month',Y.mb,Y.n,false,bs,false,'month');T.job.doneMB=T.job.totalMB*.37;T.job.doneItems=2520;T.job.doneB=batchesDone(T.job);for(let i=0;i<30;i++)T.hist.push(44+Math.sin(i/4)*7+R()*6)}
+const REASONS=['Connection reset by iCloud server','Apple is limiting requests (HTTP 503)','Timed out after 30 seconds'];
+function tick(){const j=T.job;if(!j||j.state==='done')return;const dt=.4;
+ if(T.running){let target=50+Math.sin(Date.now()/3500)*7+(R()-.5)*9;if(S.set.limit)target=Math.min(target,S.set.limit*(.93+R()*.07));T.speed=T.speed*.55+target*.45}else T.speed*=.3;
+ const sp=T.speed*T.ff;T.hist.push(sp);if(T.hist.length>70)T.hist.shift();
+ if(T.running){const budget=sp*dt;j.doneMB=Math.min(j.totalMB,j.doneMB+budget);const live=T.active.filter(f=>!f.paused);const per=live.length?budget/live.length:0;
+  live.forEach(f=>{f.done=Math.min(f.mb,f.done+per*(.6+R()*.8)*(T.ff>1?3:1));f.sp=per/dt});
+  if(!T.failOnce&&live.length>2&&R()<.02){const f=live.find(x=>x.done/x.mb>.3&&x.done<x.mb);if(f){T.failOnce=true;T.active.splice(T.active.indexOf(f),1);f.reason=pick(REASONS);f.retryIn=12;f.tries=1;T.failed.push(f)}}
+  T.active.filter(f=>f.done>=f.mb).forEach(f=>{T.active.splice(T.active.indexOf(f),1);T.recent.unshift(f)});if(T.recent.length>5)T.recent.length=5;
+  j.doneItems=Math.min(j.totalItems-T.failed.length,Math.max(j.doneItems,Math.floor(j.totalItems*j.doneMB/j.totalMB)));
+  T.failed.slice().forEach(f=>{f.retryIn-=dt;if(f.retryIn<=0)retryFile(f.id,true)});
+  fillQueue();if(j.doneMB>=j.totalMB){finishJob();return}
+  const bd=batchesDone(j);if(bd>j.doneB){j.doneB=bd;const nb=j.batches.length;
+   if(nb>1){const b=j.batches[bd-1];
+    if(j.pauseEach){T.running=false;T.pauseReason=`Paused after batch ${bd} of ${nb}`;toast(`${b.label} done (batch ${bd} of ${nb}). Paused so you can check the files — press Resume All for the next one.`,'ok');if(S.page==='transfers')renderContent(false)}
+    else if(T.ff===1)toast(`${b.label} done — batch ${bd} of ${nb}`,'ok')}}}
+ if(S.page==='transfers')updateTxUI(false);updateBadge()}
+setInterval(tick,400);
+function finishJob(){const j=T.job;j.state='done';j.doneItems=j.totalItems;T.active=[];T.queued=[];T.failed=[];
+ HISTORY.unshift({when:'Today · '+new Date().toTimeString().slice(0,5),title:j.title,items:j.totalItems,mb:j.totalMB,dur:fmtDur((Date.now()-j.start)/1000*(T.ff>1?T.ff:1)),status:'ok',skipped:Math.round(j.totalItems*.03),failed:[]});
+ T.ff=1;toast(`Download complete — ${fmtN(j.totalItems)} items saved and checked`,'ok');if(S.authed){renderSidebar();if(S.page==='transfers'||S.page==='history'){renderToolbar();renderContent(false)}}}
+function retryFile(id,auto){const i=T.failed.findIndex(f=>f.id===id);if(i<0)return;const f=T.failed.splice(i,1)[0];T.queued.unshift(f);if(!auto)toast(`Retrying ${f.name} — continues from ${Math.round(f.done/f.mb*100)}%`,'info');fillQueue();if(S.page==='transfers')updateTxUI(false)}
+function pauseFile(id){const f=T.active.find(x=>x.id===id);if(f){f.paused=!f.paused;updateTxUI(false)}}
+function skipFile(id){const i=T.active.findIndex(x=>x.id===id);if(i<0)return;const f=T.active.splice(i,1)[0];T.job.totalItems--;T.job.totalMB=Math.max(T.job.doneMB+1,T.job.totalMB-(f.mb-f.done));toast(`Skipped ${f.name}`,'info');fillQueue();updateTxUI(false)}
+function togglePauseAll(){T.running=!T.running;T.pauseReason='';renderContent(false)}
+function setConc(d){S.set.conc=Math.max(1,Math.min(16,S.set.conc+d));const el=$('#concVal');if(el)el.textContent=S.set.conc;while(T.active.length>S.set.conc){const f=T.active.pop();T.queued.unshift(f)}fillQueue();updateTxUI(false)}
+function fastForward(){if(!T.job||T.job.state==='done'){toast('No download running — start one from Review & Download','info');return}T.ff=T.ff>1?1:40;toast(T.ff>1?'Demo: fast-forward ×40 on':'Demo: back to real speed','info');setGuide(currentGuide)}
+
+VIEWS.transfers=()=>{const j=T.job;
+ if(!j)return `<div class="empty"><div class="bigicon">${ic('download',30)}</div><h3>No downloads yet</h3><p>Pick photos, albums or folders, then choose Review &amp; Download.</p><button class="btn primary" onclick="go('photos')">Browse Photos</button></div>`;
+ if(j.state==='done')return `<div class="pad"><div class="card"><div class="txhero"><div class="ring"><svg width="120" height="120"><circle cx="60" cy="60" r="52" stroke="var(--fill)" stroke-width="9" fill="none"/><circle cx="60" cy="60" r="52" stroke="var(--green)" stroke-width="9" fill="none"/></svg><div class="rt" style="color:var(--green)">${ic('check',44,2.6)}</div></div>
+  <div style="flex:1"><span class="pill green">${ic('shield',11,2.2)}Done and checked</span><h2 style="margin:8px 0 4px;font-size:20px;letter-spacing:-.02em">${esc(j.title)}</h2><div class="muted">${fmtN(j.totalItems)} items · ${fmtMB(j.totalMB)} saved to ${esc(DESTS[S.dest].path)}. Every file was compared with iCloud after download.</div>
+  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn primary" onclick="toast('Opened in File Explorer','ok')">${ic('folder',14)}Show in Explorer</button><button class="btn" onclick="go('history');setTimeout(()=>openHistory(0),50)">View Report</button><button class="btn" onclick="go('overview')">Download More</button></div></div></div></div></div>`;
+ return `<div class="pad"><div class="card">
+  <div class="txhero"><div class="ring"><svg width="120" height="120"><circle cx="60" cy="60" r="52" stroke="var(--fill)" stroke-width="9" fill="none"/><circle id="ringArc" cx="60" cy="60" r="52" stroke="var(--accent)" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7" style="transition:stroke-dashoffset .4s linear"/></svg><div class="rt"><div><b id="txPct">0%</b><span id="txState">downloading</span></div></div></div>
+   <div style="flex:1;min-width:0"><div style="display:flex;gap:8px;align-items:center"><span class="pill ${T.running?'blue':'orange'}" id="txPill">${T.running?ic('download',11,2.2)+'Downloading':ic('pause',11,2.4)+'Paused'}</span>${T.ff>1?'<span class="pill orange">Demo ×40</span>':''}</div>
+    <h2 style="margin:6px 0 0;font-size:19px;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(j.title)}</h2>
+    ${j.batches.length>1?`<div class="batchline" id="batchLine"></div><div class="bstrip" id="bStrip">${j.batches.length<=120?j.batches.map(b=>`<i style="flex:${Math.max(.2,b.mb)}"></i>`).join(''):''}</div>`:''}
+    <div class="stats"><div class="stat"><div class="k">Downloaded</div><div class="v" id="stD">—</div></div><div class="stat"><div class="k">Items</div><div class="v" id="stI">—</div></div><div class="stat"><div class="k">Speed</div><div class="v" id="stS">—</div></div><div class="stat"><div class="k">Time left</div><div class="v" id="stE">—</div></div></div>
+    <svg class="spark" id="spark" viewBox="0 0 400 44" preserveAspectRatio="none"></svg></div></div>
+  <div class="txctl"><button class="btn ${T.running?'':'primary'}" onclick="togglePauseAll()">${T.running?ic('pause',14,2.2)+'Pause All':ic('play',13)+'Resume All'}</button>
+   <label>At once <span class="stepper"><button onclick="setConc(-1)">−</button><span id="concVal">${S.set.conc}</span><button onclick="setConc(1)">+</button></span></label>
+   <label>Speed limit <select class="select" onchange="S.set.limit=+this.value">${[[0,'None'],[50,'50 MB/s'],[20,'20 MB/s'],[5,'5 MB/s']].map(([v,l])=>`<option value="${v}" ${S.set.limit==v?'selected':''}>${l}</option>`).join('')}</select></label>
+   <label style="margin-left:auto">Keep PC awake <label class="switch"><input type="checkbox" ${S.opt.awake?'checked':''} onchange="S.opt.awake=this.checked"><i></i></label></label></div></div>
+  ${j.batches.length>1?`<div class="txsec"><h3>${ic('list',15,2)}Batches <span class="pill" id="cntB"></span>${j.pauseEach?'<span class="pill blue">Pauses after each batch</span>':''}<span class="spacer"></span><label class="xs muted" style="display:flex;gap:8px;align-items:center;font-weight:400">Pause after each batch <label class="switch"><input type="checkbox" ${j.pauseEach?'checked':''} onchange="T.job.pauseEach=this.checked;renderContent(false)"><i></i></label></label></h3><div class="card" id="txBatches"></div></div>`:''}
+  <div class="txsec" id="secFail"><h3>${ic('warn',15,2)}Needs attention <span class="pill orange" id="cntF">0</span></h3><div class="card" id="txFailed"></div></div>
+  <div class="txsec"><h3>Downloading now <span class="pill" id="cntA">0</span></h3><div class="card" id="txActive"></div></div>
+  <div class="txsec"><h3>Up next <span class="pill" id="cntQ">0</span></h3><div class="card" id="txQueued"></div></div>
+  <div class="txsec"><h3>Just finished</h3><div class="card" id="txRecent"></div></div></div>`};
+function thumb(f){return f.kind==='file'?`<div class="fthumb" style="background:var(--fill2)">${fileIcon(f.ext)}</div>`:`<div class="fthumb" style="${tileBg(f.t)}"></div>`}
+function rowMake(type){return f=>`<div class="frow" data-id="${f.id}">${thumb(f)}<div style="min-width:0"><div class="fn">${esc(f.name)}</div><div class="fs" data-r="sub"></div></div><div><div class="pbar ${type==='failed'?'fail':''}" data-r="barw"><i data-r="bar"></i></div></div><div class="fsp" data-r="sp"></div><div class="facts">${type==='active'?`<button title="Pause / resume" onclick="pauseFile('${f.id}')" data-r="pbtn"></button><button title="Skip" onclick="skipFile('${f.id}')">${ic('x',12,2.2)}</button>`:type==='failed'?`<button title="Retry now" onclick="retryFile('${f.id}')">${ic('refresh',12,2.2)}</button>`:''}</div></div>`}
+function rowUpd(type){return(row,f)=>{const pct=Math.min(100,f.done/f.mb*100);const q=s=>row.querySelector(`[data-r="${s}"]`);
+ q('bar').style.width=(type==='recent'?100:pct)+'%';q('barw').classList.toggle('paused',!!f.paused);
+ q('sub').textContent=type==='failed'?`${f.reason} · retrying in ${Math.max(0,Math.ceil(f.retryIn))}s (attempt ${f.tries+1} of ${S.set.retries})`:type==='queued'?f.where+' · '+fmtMB(f.mb):type==='recent'?f.where+' · checked ✓':`${f.where} · ${fmtMB(f.done)} of ${fmtMB(f.mb)}`;
+ q('sp').textContent=type==='active'?(f.paused?'Paused':f.sp?fmtMB(f.sp)+'/s':'Starting…'):type==='recent'?fmtMB(f.mb):type==='failed'?Math.round(pct)+'%':'';
+ const pb=q('pbtn');if(pb){const want=f.paused?'play':'pause';if(pb.dataset.s!==want){pb.dataset.s=want;pb.innerHTML=ic(want,12,2.2)}}}}
+function syncRows(el,items,type){if(!el)return;const keep=new Set(items.map(i=>i.id));[...el.children].forEach(c=>{if(!keep.has(c.dataset.id))c.remove()});
+ const mk=rowMake(type),up=rowUpd(type);items.forEach((it,i)=>{let row=el.querySelector(`[data-id="${it.id}"]`);if(!row){const t=document.createElement('div');t.innerHTML=mk(it);row=t.firstElementChild}if(el.children[i]!==row)el.insertBefore(row,el.children[i]||null);up(row,it)})}
+function updateTxUI(){const j=T.job;if(!j||j.state==='done'||!$('#ringArc'))return;const pct=j.doneMB/j.totalMB;
+ $('#ringArc').setAttribute('stroke-dashoffset',326.7*(1-pct));$('#txPct').textContent=Math.floor(pct*100)+'%';$('#txState').textContent=T.running?'downloading':'paused';
+ $('#stD').textContent=`${fmtMB(j.doneMB)} of ${fmtMB(j.totalMB)}`;$('#stI').textContent=`${fmtN(j.doneItems)} of ${fmtN(j.totalItems)}`;
+ const sp=T.running?T.speed*T.ff:0;$('#stS').textContent=T.running?fmtMB(sp)+'/s':'—';$('#stE').textContent=T.running?fmtDur((j.totalMB-j.doneMB)/Math.max(1,sp)):'Paused';
+ const h=T.hist,mx=Math.max(70*T.ff,...h)*1.1;const pts=h.map((v,i)=>`${(i/(69))*400},${44-v/mx*40}`).join(' ');
+ $('#spark').innerHTML=`<defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".28"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><polygon fill="url(#sg)" points="0,44 ${pts} ${((h.length-1)/69)*400},44"/><polyline fill="none" stroke="var(--accent)" stroke-width="1.6" points="${pts}" vector-effect="non-scaling-stroke"/>`;
+ $('#secFail').style.display=T.failed.length?'':'none';$('#cntF').textContent=T.failed.length;$('#cntA').textContent=T.active.length;
+ const rest=Math.max(0,j.totalItems-j.doneItems-T.active.length-T.failed.length);$('#cntQ').textContent=fmtN(rest);
+ syncRows($('#txFailed'),T.failed,'failed');syncRows($('#txActive'),T.active,'active');syncRows($('#txQueued'),T.queued.slice(0,4),'queued');syncRows($('#txRecent'),T.recent,'recent');
+ const pill=$('#txPill');if(pill){pill.className='pill '+(T.running?'blue':'orange');if(T.pauseReason)pill.innerHTML=ic('pause',11,2.4)+esc(T.pauseReason)}
+ /* batches */
+ const nb=j.batches.length;if(nb>1&&$('#batchLine')){const bd=batchesDone(j);const ci=Math.min(bd,nb-1);const b=j.batches[ci];const prevEnd=ci?j.batches[ci-1].end:0;const bp=Math.max(0,Math.min(1,(j.doneMB-prevEnd)/b.mb));
+  $('#batchLine').innerHTML=`<b>Batch ${fmtN(ci+1)} of ${fmtN(nb)}</b><span>· ${esc(b.label)}${b.range?' · '+esc(b.range):''}</span><span>· ${Math.floor(bp*100)}% of this batch</span><span class="spacer"></span><span>${fmtN(bd)} done</span>`;
+  const st=$('#bStrip');if(st&&st.children.length){[...st.children].forEach((x,i)=>x.className=i<bd?'done':i===ci?'cur':'')}
+  else if(st){st.innerHTML=`<div class="pbar" style="flex:1;height:8px"><i style="width:${bd/nb*100}%;background:var(--green)"></i></div>`}
+  $('#cntB').textContent=`${fmtN(bd)} of ${fmtN(nb)} done`;
+  const from=Math.max(0,ci-2),to=Math.min(nb,ci+5);
+  $('#txBatches').innerHTML=(from>0?`<div class="tbrow todo"><span></span><span class="muted">${fmtN(from)} earlier batches done ✓</span></div>`:'')+j.batches.slice(from,to).map((x,k)=>{const i=from+k;const cls=i<bd?'done':i===ci?'cur':'todo';
+   const status=cls==='done'?'<span class="pill green">Done · checked</span>':cls==='cur'?`<span class="pill blue">${T.running?'Downloading':'Paused'} · ${Math.floor(bp*100)}%</span>`:'<span class="pill">Waiting</span>';
+   return `<div class="tbrow ${cls}"><span class="st">${cls==='done'?ic('check',12,3):cls==='cur'?ic('download',12,2.4):i+1}</span><span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="font-weight:500">${esc(x.label)}</b>${x.range?` <span class="muted sm">· ${esc(x.range)}</span>`:''}</span><span class="sm muted" style="text-align:right">${fmtN(x.n)} items</span><span class="sm muted" style="text-align:right">${fmtMB(x.mb)}</span><span style="text-align:right">${status}</span></div>`}).join('')+(to<nb?`<div class="tbrow todo"><span></span><span class="muted">${fmtN(nb-to)} more batches waiting</span></div>`:'')}}
+
+/* ---------- history ---------- */
+let histFilter='all';
+VIEWS.history=()=>{const list=HISTORY.map((h,i)=>[h,i]).filter(([h])=>histFilter==='all'||(histFilter==='issues'?h.status!=='ok':h.status==='ok'));
+ const st=h=>h.status==='ok'?`<span class="pill green">${ic('shield',11,2.2)}Checked</span>`:h.status==='issues'?`<span class="pill orange">${ic('warn',11,2.2)}${h.failed.length} failed</span>`:`<span class="pill">Cancelled</span>`;
+ return `<div class="pad">
+  <div class="card p" style="display:flex;gap:14px;align-items:center;margin-bottom:16px"><div class="si2" style="width:36px;height:36px;border-radius:9px;background:#5856D6;display:grid;place-items:center;color:#fff">${ic('refresh',18,2)}</div><div style="flex:1"><h3>Automatic sync</h3><div class="muted sm">Every night at 02:00, download only new and changed items to ${esc(DESTS[S.dest].path)}</div></div><span class="muted sm">Next: tonight</span><label class="switch"><input type="checkbox" ${S.set.sync!=='off'?'checked':''} onchange="S.set.sync=this.checked?'daily':'off';toast(this.checked?'Automatic sync on — nightly at 02:00':'Automatic sync off','ok')"><i></i></label></div>
+  <div style="display:flex;align-items:center;margin-bottom:10px"><div class="seg">${[['all','All'],['ok','Checked'],['issues','Has issues']].map(([k,l])=>`<button class="${histFilter===k?'on':''}" onclick="histFilter='${k}';renderContent(false)">${l}</button>`).join('')}</div></div>
+  <div class="card htable"><div class="hrow hd"><span>Date</span><span>Job</span><span style="text-align:right">Items</span><span style="text-align:right">Size</span><span>Time</span><span>Status</span><span></span></div>
+  ${list.map(([h,i])=>`<div class="hrow" onclick="openHistory(${i})"><span class="sm muted">${h.when}</span><span style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(h.title)}</span><span style="text-align:right" class="sm">${fmtN(h.items)}</span><span style="text-align:right" class="sm">${fmtMB(h.mb)}</span><span class="sm muted">${h.dur}</span><span>${st(h)}</span><span style="color:var(--text3)">${ic('chevR',13,2)}</span></div>`).join('')||'<div class="empty">Nothing here.</div>'}</div></div>`};
+function openHistory(i){const h=HISTORY[i];const ok=h.items-h.failed.length-h.skipped;
+ $('#sheet').innerHTML=`<div class="sh-h"><div class="si2" style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#fff;background:${h.status==='ok'?'#34C759':h.status==='issues'?'#FF9500':'#8E8E93'}">${ic(h.status==='ok'?'shield':h.status==='issues'?'warn':'x',22,2)}</div><div><h2>${esc(h.title)}</h2><div class="muted sm">${h.when} · ${h.dur} · ${esc(DESTS[0].path)}</div></div></div>
+ <div class="sh-b"><div class="kpis"><div class="kpi"><div class="k">${ic('download',12,2)}Downloaded</div><div class="v">${fmtN(ok)}</div></div><div class="kpi"><div class="k">${ic('refresh',12,2)}Already had</div><div class="v">${fmtN(h.skipped)}</div></div><div class="kpi"><div class="k">${ic('warn',12,2)}Failed</div><div class="v" style="color:${h.failed.length?'var(--orange)':'inherit'}">${h.failed.length}</div></div><div class="kpi"><div class="k">${ic('shield',12,2)}Checked</div><div class="v">${h.status==='cancelled'?'—':'100%'}</div></div></div>
+ ${h.status==='cancelled'?`<div class="banner">${ic('info',16)}<span>You stopped this job after ${fmtN(h.items)} items. Run it again to finish; files you already have are skipped.</span></div>`:''}
+ ${h.failed.length?`<div class="grp-t">Failed files</div><div class="group">${h.failed.map(f=>`<div class="srow">${fileIcon(f[0].split('.').pop().toLowerCase())}<div class="lbl">${esc(f[0])}<div class="d">${esc(f[1])}</div></div></div>`).join('')}</div>`:`<div class="banner ok">${ic('check',16,2.4)}<span><b>Every file matches iCloud.</b> Sizes and checksums were compared after download, and photo dates were written to each file.</span></div>`}
+ <div class="grp-t">Details</div><div class="group"><div class="srow"><div class="lbl">Total size</div><span class="val">${fmtMB(h.mb)}</span></div><div class="srow"><div class="lbl">Average speed</div><span class="val">46.8 MB/s</span></div><div class="srow"><div class="lbl">Retries that worked</div><span class="val">${h.status==='ok'?3:7}</span></div><div class="srow"><div class="lbl">Log file</div><a onclick="toast('Opened astryx-job.log','ok')">astryx-job-${i+1}.log</a></div></div></div>
+ <div class="sh-f"><button class="btn" style="margin-right:auto" onclick="toast('Saved report CSV to Downloads','ok')">${ic('doc',14)}Export CSV</button><button class="btn" onclick="toast('Opened in File Explorer','ok')">Show in Explorer</button>${h.failed.length?`<button class="btn primary" onclick="addJob('Retry · ${esc(h.title)}',58,${h.failed.length},false);closeSheet(true);go('transfers');toast('Retrying ${h.failed.length} failed files','info')">${ic('refresh',14)}Retry ${h.failed.length} Failed</button>`:`<button class="btn primary" onclick="closeSheet()">Done</button>`}</div>`;
+ $('#sheetWrap').classList.add('open')}
+
+/* ---------- settings ---------- */
+const STABS=[['general','General','gear'],['downloads','Downloads','download'],['photos','Photos','photo'],['drive','iCloud Drive','folder'],['account','Account','person'],['advanced','Advanced','terminal']];
+VIEWS.settings=()=>{const s=S.set;
+ const row=(label,ctl,desc)=>`<div class="srow"><div class="lbl">${label}${desc?`<div class="d">${desc}</div>`:''}</div>${ctl}</div>`;
+ const sw=(k,on)=>`<label class="switch"><input type="checkbox" ${(on!==undefined?on:s[k])?'checked':''} onchange="S.set.${k}=this.checked"><i></i></label>`;
+ const sg=(k,opts,cb='')=>`<div class="seg">${opts.map(([v,l])=>`<button class="${s[k]===v?'on':''}" onclick="S.set.${k}='${v}';${cb}renderContent(false)">${l}</button>`).join('')}</div>`;
+ const sel=(k,opts)=>`<select class="select" onchange="S.set.${k}=this.value">${opts.map(o=>`<option ${s[k]==o?'selected':''}>${o}</option>`).join('')}</select>`;
+ const theme=document.documentElement.dataset.theme;
+ const B={
+ general:`<div class="grp-t">Appearance</div><div class="group">${row('Theme',`<div class="seg">${[['light','Light'],['dark','Dark'],['auto','Match Windows']].map(([v,l])=>`<button class="${(v===theme&&!s.autoTheme)||(v==='auto'&&s.autoTheme)?'on':''}" onclick="S.set.autoTheme=${v==='auto'};setTheme('${v==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):v}')">${l}</button>`).join('')}</div>`)}</div>
+  <div class="grp-t">Startup</div><div class="group">${row('Open Astryx when Windows starts',sw('startup'))}${row('Keep running in the system tray',sw('tray'),'Close the window and downloads keep going')}</div>
+  <div class="grp-t">Notifications</div><div class="group">${row('Notify me when a download finishes',sw('notify'))}${row('Notify me when files fail',sw('notifyFail',true))}${row('Language',`<select class="select"><option>English</option><option>हिन्दी</option><option>తెలుగు</option></select>`)}</div>`,
+ downloads:`<div class="grp-t">Location</div><div class="group">${row(esc(DESTS[S.dest].path),`<button class="btn" onclick="S.dest=(S.dest+1)%DESTS.length;renderContent(false)">Change…</button>`,'Default folder for new downloads · '+fmtMB(DESTS[S.dest].free)+' free')}</div>
+  <div class="grp-t">Speed</div><div class="group">${row('Files at once',`<span class="stepper"><button onclick="S.set.conc=Math.max(1,S.set.conc-1);renderContent(false)">−</button><span>${s.conc}</span><button onclick="S.set.conc=Math.min(16,S.set.conc+1);renderContent(false)">+</button></span>`,'6 is a good balance. More than 10 can make Apple slow you down')}
+  ${row('Speed limit',`<select class="select" onchange="S.set.limit=+this.value">${[[0,'None'],[50,'50 MB/s'],[20,'20 MB/s'],[5,'5 MB/s']].map(([v,l])=>`<option value="${v}" ${s.limit==v?'selected':''}>${l}</option>`).join('')}</select>`,'Leave bandwidth for the rest of your home')}
+  ${row('Pause on metered networks',sw('metered'),'Stops on mobile hotspots so you don’t use up your data')}</div>
+  <div class="grp-t">Batches</div><div class="group">${row('Default for new downloads',`<select class="select" onchange="const v=this.value;S.opt.batch.mode=v==='500 items'?'count':v==='10 GB'?'size':v==='By month'?'month':v==='By year'?'year':'one';if(v==='500 items')S.opt.batch.size=500;if(v==='10 GB')S.opt.batch.gb=10">${['All at once','500 items','10 GB','By month','By year'].map(x=>`<option ${({one:'All at once',count:'500 items',size:'10 GB',month:'By month',year:'By year'})[S.opt.batch.mode]===x?'selected':''}>${x}</option>`).join('')}</select>`,'You can still change it on the Review screen each time')}${row('Pause after each batch',`<label class="switch"><input type="checkbox" ${S.opt.batch.pause?'checked':''} onchange="S.opt.batch.pause=this.checked"><i></i></label>`,'Gives you time to check files or swap drives')}</div>
+  <div class="grp-t">Reliability</div><div class="group">${row('Retry failed files',sel('retries',['3','5','10']),'Waits longer after each attempt')}${row('Check every file after download',sw('verify'),'Compares size and checksum with iCloud')}</div>
+  <div class="grp-t">Automatic sync</div><div class="group">${row('Download new items automatically',sg('sync',[['off','Off'],['daily','Daily'],['weekly','Weekly']]),'Only new and changed items, in the background')}${row('Time',`<select class="select"><option>02:00</option><option>04:00</option><option>23:00</option></select>`)}</div>`,
+ photos:`<div class="grp-t">Files</div><div class="group">${row('Folder layout',`<select class="select"><option>Year / Month</option><option>Year / Day</option><option>By Album</option><option>One folder</option></select>`)}
+  ${row('File names',sg('naming',[['orig','IMG_4821'],['date','2024-03-11 18.22'],['both','Date + Name']]))}
+  ${row('HEIC photos',sg('heic',[['keep','Keep HEIC'],['both','HEIC + JPG'],['jpg','JPG only']]),'Windows needs the free HEIF extension to open HEIC files')}</div>
+  <div class="grp-t">Content</div><div class="group">${row('Live Photo videos',sw('liveS',true))}${row('Edited versions',`<select class="select"><option>Original only</option><option>Edited only</option><option>Both</option></select>`)}${row('Include Hidden album',sw('hiddenS',false),'Asks for Windows Hello each time')}${row('Include Recently Deleted',sw('rdS',false))}</div>
+  <div class="grp-t">Metadata</div><div class="group">${row('Set file date to date taken',sw('exifS',true))}${row('Write XMP sidecar files',sw('xmp'),'Keeps titles, captions and favorites for Lightroom and other photo apps')}</div>`,
+ drive:`<div class="grp-t">Apple documents</div><div class="group">${row('Pages, Numbers, Keynote',`<select class="select"><option>Keep original</option><option>Convert to PDF</option><option>Convert to Office</option></select>`)}</div>
+  <div class="grp-t">Filters</div><div class="group">${row('Skip files larger than',`<select class="select"><option>No limit</option><option>1 GB</option><option>5 GB</option></select>`)}<div class="srow" style="display:block"><div class="lbl">Never download</div><textarea class="tf" style="height:64px;padding:8px 10px;font-size:12.5px;margin-top:6px;font-family:ui-monospace,Consolas,monospace;resize:none">.DS_Store\n*.tmp\nnode_modules/</textarea></div></div>`,
+ account:`<div class="group" style="margin-top:16px">${row(`<div style="display:flex;gap:12px;align-items:center"><div class="avatar" style="width:44px;height:44px">${ic('person',22,2)}</div><div><b>Apple ID</b><div class="d">d••••@icloud.com · iCloud+ 200 GB</div></div></div>`,'<span class="pill green">Connected</span>')}</div>
+  <div class="grp-t">Session</div><div class="group">${row('Trusted until 19 Feb 2027',`<button class="btn" onclick="toast('Session renewed for another 60 days','ok')">Renew Now</button>`,'Apple asks for a new code about every 60 days. Astryx reminds you 3 days before.')}${row('Region',sg('region',[['global','Global'],['cn','China mainland']]))}</div>
+  <div class="grp-t">Privacy</div><div class="group">${row('Password saved',`<span class="pill green">${ic('check',11,3)}Never</span>`,'Only the session is saved, encrypted with Windows Credential Manager')}${row('Data sent anywhere except Apple',`<span class="pill green">None</span>`,'No analytics, no Astryx servers')}</div>
+  <div class="group">${row('<span style="color:var(--red)">Sign Out</span>',`<button class="btn danger" onclick="restart();toast('Signed out — session removed from this PC','ok')">Sign Out…</button>`,'Downloaded files stay on your PC')}</div>`,
+ advanced:`<div class="grp-t">Data protection</div><div class="group">${row('Standard Data Protection',`<span class="pill green">${ic('check',11,3)}Web access on</span>`,'Astryx can reach your library. With Advanced Data Protection you’d need to turn on “Access iCloud Data on the Web”.')}</div>
+  <div class="grp-t">Troubleshooting</div><div class="group">${row('Log detail',sel('loglevel',['Errors only','Info','Debug']))}${row('Logs folder',`<button class="btn" onclick="toast('Opened %LOCALAPPDATA%\\\\Astryx\\\\logs','ok')">Open</button>`)}${row('Thumbnail cache · 214 MB',`<button class="btn" onclick="toast('Cache cleared','ok')">Clear</button>`)}</div>
+  <div class="grp-t">About</div><div class="group">${row('Astryx 0.1.0',`<button class="btn" onclick="toast('You’re up to date','ok')">Check for Updates</button>`,'Uses the open-source icloudpd and pyicloud libraries')}${row('Reset all settings',`<button class="btn danger" onclick="toast('Settings reset to defaults','ok')">Reset…</button>`)}</div>`};
+ return `<div class="stabs">${STABS.map(([k,l,i])=>`<button class="stab ${S.stab===k?'on':''}" onclick="S.stab='${k}';renderContent(false)">${ic(i,20,1.7)}${l}</button>`).join('')}</div><div class="sbody">${B[S.stab]}</div>`};
+
+/* =========================================================
+   Explanation panel
+   ========================================================= */
+const EX={
+ signin:{lead:'The first screen. It signs in with the same Apple service icloud.com uses, so you don’t need iCloud for Windows installed.',
+  f:['Apple ID and password go straight to Apple','Only the sign-in session is saved, encrypted with Windows Credential Manager, so you stay signed in about 60 days','Region switch for China-mainland Apple IDs','Help for Advanced Data Protection users, who need to turn on web access first'],
+  t:['Type anything and press Continue','Click “Using Advanced Data Protection?”'],h:'<b>pyicloud</b> handles Apple’s sign-in handshake. The password is never written to disk.'},
+ twofa:{lead:'Apple sends a code to your iPhone. You enter it once and this PC becomes trusted.',
+  f:['Six boxes that move along as you type','Paste a whole code at once','Can send the code by text message instead','Explains when you’ll be asked again'],
+  t:['Type or paste any 6 digits'],h:'The trusted session is saved so later launches skip this screen until Apple expires it.'},
+ overview:{lead:'Home screen: what’s in your iCloud, whether it fits on this PC, and one-click shortcuts.',
+  f:['Sidebar laid out like Apple Photos: Library, Favorites, Recents, Memories, Albums, Media Types, Hidden, Recently Deleted, Shared Albums, iCloud Links. The top-left button shrinks it to icons','Storage bar that matches your iCloud settings','“Download Everything” picks all 178 GB you can download','Smart downloads: only new items, all videos, this year, favorites','Disk check for each drive before you start','Says plainly what can’t be downloaded (iPhone backups)'],
+  t:['Click Download Everything','Expand Albums or Media Types in the sidebar','Click the sidebar button at the top left'],h:'Counts come from Apple’s library index in a few seconds. No photos download until you start.'},
+ photos:{lead:'Your whole photo library by year or month, with fast multi-select. A selection bar follows you to every page.',
+  f:['Years view: pick a whole year in one click','Months view: headers stay on screen, each with its own Select button','Filters for Photos, Live, Videos, RAW, Favorites and Screenshots','Badges for Live Photos, RAW and video length','Thumbnail size slider'],
+  t:['Switch to Years and pick 2024 and 2025','Shift-click two photos to select everything between them','Press Ctrl+A'],h:'Thumbnails use Apple’s small previews. Full originals only download when you start. <b>The prototype shows a sample of each month.</b>'},
+ collection:{lead:'What you see when you open any album from the sidebar or the album grid: your albums, media types, shared albums, Favorites and Recents.',
+  f:['Select the whole album in one click, or pick single photos','Shift-click for a range, Ctrl+A for everything shown','Photos already covered by a selected album or year show as included','Notes where it matters: Favorites, Recents, smaller shared-album quality','Back button returns to where you came from'],
+  t:['Expand Albums in the sidebar and open “Goa 2025”','Click Select Whole Album, then try clicking a photo','Open Shared Albums → Family Shared'],h:'Each album downloads into a folder with its name. A photo in several albums is downloaded once and linked into the others.'},
+ memories:{lead:'The collections Apple builds for you, such as trips, people, pets and “Best of” years.',
+  f:['Large cards like the Photos app, one click to select','Each memory gets its own folder','Photos you already have are linked, not downloaded again','Says plainly that Apple’s music slideshows can’t be exported'],
+  t:['Select two memories, then Review & Download'],h:'Apple’s web service does not have a documented Memories list. <b>This page needs research before building</b>; if Apple doesn’t expose it, the page is dropped.'},
+ hidden:{lead:'Hidden photos stay locked until you prove it’s you, like on iPhone.',
+  f:['Lock icon in the sidebar while locked','Unlocks with Windows Hello (face, fingerprint or PIN)','Locks again when you close the app','Downloads into a separate “Hidden” folder'],
+  t:['Click Unlock with Windows Hello','Watch the lock disappear from the sidebar'],h:'The lock is Astryx’s own privacy feature. Apple’s web service returns hidden photos once you’re signed in.'},
+ deleted:{lead:'Photos you deleted in the last 30 days. After that Apple erases them for good.',
+  f:['Sorted by days left, soonest first','Red badge when 5 days or fewer remain','One click to rescue everything before it’s gone','Downloads only; nothing is restored to iCloud'],
+  t:['Select Whole Album to rescue all 128 items'],h:'Recently Deleted comes through the same web service as your library, so these are full-quality originals.'},
+ links:{lead:'Photos you shared as an iCloud Link instead of a shared album.',
+  f:['Each link with item count, size and date shared','Expiry badges: green, orange in the last week, gray when expired','Expired links are dimmed and can’t be selected','Each link saves to its own folder; copy a link again with one click'],
+  t:['Select the two active links','Click an expired link to see why it can’t be selected'],h:'iCloud Links are copies of photos already in your Library, so <b>downloading them is optional</b>. It just keeps the groups as you shared them.'},
+ albums:{lead:'Grid of every album: yours, Apple’s media types and shared albums. The same lists are in the sidebar.',
+  f:['Click a card to open it, or the circle to select the whole album','My Albums: a trip or event downloads as its own folder','Media types: all videos, RAW, Live Photos, Portrait and more','Shared Albums, with a note that Apple stores them smaller','Photos picked in several places download only once'],
+  t:['Click the circle on Videos under Media Types','Open Shared and read the quality note'],h:'Albums are lists of photos, so Astryx keeps track of what it already has and never downloads a photo twice.'},
+ drive:{lead:'An Explorer-style browser for iCloud Drive with a checkbox on every folder and file.',
+  f:['Select a folder to include everything inside it','Partly selected folders show a dash','Path bar, back button and search in each folder','Sizes shown for every folder before you download','Pages, Numbers and Keynote files can be saved as PDF or Office files'],
+  t:['Open Documents → Work, then tick a file','Go back up and tick Documents','Search for “pdf”'],h:'Uses Apple’s iCloud Drive service. Folder sizes are worked out ahead of time so the disk check is accurate.'},
+ extras:{lead:'The other things worth keeping, saved in standard formats any app can open.',
+  f:['Contacts as vCard or CSV, with photos','Calendars as .ics for Outlook or Google Calendar','Reminders as CSV','A clear list of what can’t be exported, and why'],
+  t:['Select Contacts and two calendars, then Review & Download'],h:'These download in seconds. Messages, Health and Keychain are end-to-end encrypted, so no outside app can read them.'},
+ review:{lead:'The last check before anything downloads. It gathers what you picked on every page.',
+  f:['Batches: by item count (type 500 per batch, or type how many batches you want), by size in GB, by month or by year, with a live list of every batch','Batch options: newest or oldest first, pause after each batch, a folder per batch','Summary by source with item counts and sizes','Choose a drive, with a live disk-space bar and a warning if it won’t fit','Folder layout with an example file path','Original quality is always on, with an optional JPG copy','Live Photo videos, edited versions, date taken','Skip files you already have, so you can stop and restart safely','Time estimate'],
+  t:['Choose By Count and type 500, then type 20 in the batches box','Try By Month and By Year and watch the list change','Click Change… until you reach C: and see the space warning','Switch the folder layout and watch the example path','Click Start Download'],h:'Starting adds the items to the download queue. Already-downloaded files are skipped by checksum.'},
+ transfers:{lead:'Live view of downloads. Built for 180 GB jobs that run for an hour or more.',
+  f:['Batch progress: “Batch 4 of 12”, a strip of done and waiting batches, and a batch list','Optional pause after every batch, which you can switch on or off mid-download','Progress ring, speed graph and time left','6 files at once by default, adjustable from 1 to 16','Speed limit so the rest of your internet stays usable','Pause, resume or skip single files','Failed files retry by themselves and continue where they stopped','Keeps the PC awake, and keeps going from the system tray'],
+  t:['Turn on “Pause after each batch”, then fast-forward','Pause All, then Resume All','Change “At once” and watch the rows','Wait for a file to fail and retry, or click Retry'],h:'Each file downloads in pieces. If Apple slows things down (HTTP 503), Astryx waits longer between tries instead of failing.',ff:true},
+ history:{lead:'Every job, with proof that each file arrived complete.',
+  f:['Each job with item count, size and time taken','Every file checked against iCloud after download','Failed files listed with the reason and a Retry button','Reports export to CSV','Nightly automatic sync of new items only'],
+  t:['Open the job marked “3 failed” and click Retry','Filter by “Has issues”','Turn on automatic sync'],h:'Each job keeps a log and a small database of what was downloaded. That’s what makes “only new items” possible.'},
+ settings:{lead:'Every option in six clear tabs. Changes save automatically.',
+  f:['General: theme, start with Windows, tray, notifications','Downloads: location, files at once, speed limit, retries, automatic sync','Photos: file names, HEIC/JPG, Live, edits, Hidden, metadata','iCloud Drive: Apple-document conversion and skip rules','Account: session expiry, region, privacy, sign out','Advanced: data protection status, logs, cache, updates'],
+  t:['Switch Theme to Dark in General','Open the Account tab'],h:'Settings are stored as a simple JSON file in your Windows AppData folder.'}};
+function setGuide(id){currentGuide=id;renderPlist();const i=PAGES.findIndex(p=>p.id===id);const p=PAGES[i];const e=EX[id];
+ $('#exp').innerHTML=`<div class="ex-num">Page ${i+1} of ${PAGES.length}</div><h2>${p.t}</h2><p class="lead">${e.lead}</p>
+ <h5>What’s here</h5><ul>${e.f.map(x=>`<li>${ic('check',14,2.4)}<span>${x}</span></li>`).join('')}</ul>
+ <h5>Try it</h5><ul class="try">${e.t.map(x=>`<li>${ic('chevR',13,2.4)}<span>${x}</span></li>`).join('')}</ul>
+ ${e.ff?`<button class="pbtn ${T.ff>1?'on':''}" style="width:100%;margin-top:12px" onclick="fastForward()">${ic('ff',13)} ${T.ff>1?'Back to real speed':'Demo: fast-forward ×40'}</button>`:''}
+ <h5>Under the hood</h5><div class="hood">${e.h}</div>
+ <div class="navrow"><button class="pbtn" ${i===0?'disabled':''} onclick="jump('${PAGES[Math.max(0,i-1)].id}')">‹ Previous</button><button class="pbtn" ${i===PAGES.length-1?'disabled':''} onclick="jump('${PAGES[Math.min(PAGES.length-1,i+1)].id}')">Next ›</button></div>`}
+
+/* =========================================================
+   Misc
+   ========================================================= */
+function toast(msg,kind='info'){const el=document.createElement('div');el.className='toast '+kind;el.innerHTML=ic(kind==='ok'?'check':kind==='warn'?'warn':'info',16,2.2)+`<span>${esc(msg)}</span>`;$('#toasts').appendChild(el);setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),300)},2800)}
+function setTheme(t){document.documentElement.dataset.theme=t;document.querySelectorAll('#themeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));if(S.authed&&S.page==='settings')renderContent(false)}
+function toggleExp(){const st=$('#stage');if(innerWidth<=1180){st.classList.toggle('forceexp');$('#expBtn').classList.toggle('on',st.classList.contains('forceexp'))}else{st.classList.toggle('noexp');$('#expBtn').classList.toggle('on',!st.classList.contains('noexp'))}}
+function syncExpBtn(){const st=$('#stage');$('#expBtn').classList.toggle('on',innerWidth<=1180?st.classList.contains('forceexp'):!st.classList.contains('noexp'))}
+addEventListener('resize',syncExpBtn);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'&&S.authed&&(S.page==='photos'||(S.page==='collection'&&!(S.coll==='s9'&&!S.opt.hidden)))&&!/input|textarea/i.test(document.activeElement.tagName)){e.preventDefault();selectAllPhotos()}});
+$('#miniIcon').innerHTML=APPICON(15);$('#tbIcon').innerHTML=APPICON(11);
+syncExpBtn();
+$('#protoSub').textContent=`Clickable prototype · Windows desktop app · all ${PAGES.length} screens`;
+seedJob();renderApp();
+</script>
+</body>
+</html>

@@ -1,0 +1,348 @@
+"""End-to-end against the demo account: sign-in, indexing, plans, downloads."""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+from astryx_engine.backends import BackendError
+from astryx_engine.backends.demo import DEMO_2FA_CODE
+
+from .conftest import wait_for
+
+OPTS = {"layout": "year-month", "livePhotos": True, "editedVersions": False}
+
+
+def run_job(engine, selection, dest: Path, batch=None, title="Test"):
+    options = dict(OPTS, batch=batch or {"mode": "one"})
+    job = engine.jobs_start(selection, options, str(dest), title)
+    return job["id"]
+
+
+def wait_job(engine, job_id, statuses=("done", "cancelled"), timeout=90):
+    def finished() -> bool:
+        status = engine.jobs.snapshot(job_id)["status"]
+        if status == "paused" and "paused" in statuses:
+            return True
+        return status in statuses and job_id not in engine.jobs.runners
+
+    wait_for(finished, timeout)
+    return engine.jobs.snapshot(job_id)
+
+
+def test_sign_in_needs_two_factor(engine):
+    res = engine.auth_sign_in("tester@example.com", "secret")
+    assert res["status"] == "needs2fa"
+    with pytest.raises(BackendError):
+        engine.auth_verify("000000")
+    assert engine.auth_verify(DEMO_2FA_CODE)["status"] == "signedIn"
+    # A new engine on the same data folder restores the session without a password.
+    assert engine._backend.restore().status == "signedIn"
+
+
+def test_index_summary_and_albums(synced):
+    s = synced.index.summary()
+    assert s["count"] > 500
+    assert sum(y["count"] for y in s["years"]) == s["count"]
+    albums = {a["name"]: a for a in synced.index.albums()}
+    assert "Favorites" in albums and "Hidden" in albums
+    assert albums["Videos"]["count"] == synced.db.scalar(
+        "SELECT COUNT(*) FROM assets WHERE kind='video' AND hidden=0 AND deleted=0")
+    # Hidden and deleted items are indexed but kept out of the main library.
+    assert s["hidden"]["count"] + s["deleted"]["count"] == synced.db.scalar(
+        "SELECT COUNT(*) FROM assets WHERE hidden=1 OR deleted=1")
+
+
+def test_batches_by_count_size_month_year(synced):
+    sel = {"photos": {"all": True}}
+    one = synced.planner.build(sel, dict(OPTS, batch={"mode": "one"}))
+    assert len(one.batches) == 1
+    count = synced.planner.build(sel, dict(OPTS, batch={"mode": "count", "size": 100}))
+    assert len(count.batches) == -(-one.units // 100)
+    assert all(b.items == 100 for b in count.batches[:-1])
+    months = synced.planner.build(sel, dict(OPTS, batch={"mode": "month"}))
+    assert len(months.batches) == len({u.ym for b in one.batches for u in b.units})
+    years = synced.planner.build(sel, dict(OPTS, batch={"mode": "year", "order": "old"}))
+    labels = [b.label for b in years.batches]
+    assert labels == sorted(labels)
+    size = synced.planner.build(sel, dict(OPTS, batch={"mode": "size", "gb": 0.02}))
+    assert all(b.bytes <= 20_000_000 or b.items == 1 for b in size.batches)
+    # A Live Photo and its video always share a batch.
+    for b in count.batches:
+        for u in b.units:
+            assert len({i.ref for i in u.items}) == 1
+
+
+def test_paths_are_unique(synced):
+    plan = synced.planner.build({"photos": {"all": True}}, dict(OPTS, layout="flat", batch={"mode": "one"}))
+    paths = [i.rel_path.lower() for b in plan.batches for u in b.units for i in u.items]
+    assert len(paths) == len(set(paths))
+
+
+def test_download_job_completes_and_verifies(synced, tmp_path):
+    dest = tmp_path / "out"
+    job_id = run_job(synced, {"photos": {"years": [2026]}}, dest, {"mode": "count", "size": 40})
+    snap = wait_job(synced, job_id)
+    assert snap["status"] == "done", snap
+    rows = synced.db.query("SELECT rel_path, size, status FROM job_items WHERE job_id=?", (job_id,))
+    ok = [r for r in rows if r["status"] == "done"]
+    assert len(ok) == snap["totalItems"] - snap["failedItems"]
+    for r in ok:
+        p = dest / r["rel_path"]
+        assert p.stat().st_size == r["size"]
+    assert not list(dest.rglob("*.astryx-part"))
+    # Dates are kept on the files.
+    first = synced.db.one("SELECT rel_path, created FROM job_items WHERE job_id=? AND status='done' LIMIT 1", (job_id,))
+    assert abs(os.path.getmtime(dest / first["rel_path"]) - first["created"]) < 2
+
+
+def test_second_run_skips_existing_files(synced, tmp_path):
+    dest = tmp_path / "out"
+    sel = {"photos": {"months": [synced.index.summary()["years"][0]["months"][0]["ym"]]}}
+    first = wait_job(synced, run_job(synced, sel, dest))
+    again = wait_job(synced, run_job(synced, sel, dest))
+    assert again["skippedItems"] == first["doneItems"] - first["skippedItems"]
+
+
+def test_pause_after_each_batch_and_resume(synced, tmp_path):
+    dest = tmp_path / "out"
+    job_id = run_job(synced, {"photos": {"years": [2025, 2026]}}, dest,
+                     {"mode": "count", "size": 25, "pauseEach": True})
+    wait_for(lambda: synced.jobs.snapshot(job_id)["status"] == "paused", 60)
+    snap = synced.jobs.snapshot(job_id)
+    assert snap["note"].startswith("Paused after batch 1 of")
+    assert snap["batch"]["n"] == 2
+    synced.jobs.set_pause_each(job_id, False)
+    synced.jobs.resume(job_id)
+    snap = wait_job(synced, job_id)
+    assert snap["status"] == "done"
+
+
+def test_manual_pause_keeps_partial_progress(engine, tmp_path):
+    engine._backend._speed = 2 * 1024 * 1024  # slow enough to pause mid-file
+    engine.auth_sign_in("t@example.com", "x")
+    engine.auth_verify(DEMO_2FA_CODE)
+    engine.library_sync()
+    wait_for(lambda: not engine.index.state["running"], 60)
+    dest = tmp_path / "out"
+    job_id = run_job(engine, {"photos": {"kind": "video", "all": True}}, dest)
+    wait_for(lambda: engine.jobs.snapshot(job_id)["doneItems"] >= 2, 60)
+    engine.jobs.pause(job_id)
+    wait_for(lambda: job_id not in engine.jobs.runners, 30)
+    assert engine.jobs.snapshot(job_id)["status"] == "paused"
+    engine._backend._speed = 400 * 1024 * 1024
+    engine.jobs.resume(job_id)
+    snap = wait_job(engine, job_id, timeout=120)
+    assert snap["status"] == "done"
+    assert not list(dest.rglob("*.astryx-part"))
+
+
+def test_expired_links_are_refreshed(synced, tmp_path, monkeypatch):
+    import astryx_engine.backends.demo as demo
+
+    monkeypatch.setattr(demo, "LINK_LIFETIME", 0.0001)
+    # Make the index think links are fresh so the downloader hits the expiry path.
+    synced.db.execute("UPDATE assets SET links_at=?", (time.time(),))
+    original = synced._backend.open_resource
+    expired_once: set[str] = set()
+
+    def flaky(asset_id, resource, offset=0):
+        # Each file's first link has expired; the refreshed one works. Per file, so
+        # it doesn't depend on how the download threads interleave.
+        if asset_id not in expired_once:
+            expired_once.add(asset_id)
+            from astryx_engine.backends import ExpiredLinkError
+            raise ExpiredLinkError("expired", "expired")
+        monkeypatch.setattr(demo, "LINK_LIFETIME", 900.0)
+        return original(asset_id, resource, offset)
+
+    synced._backend.open_resource = flaky
+    snap = wait_job(synced, run_job(synced, {"photos": {"assets": [r[0] for r in synced.db.query(
+        "SELECT id FROM assets WHERE hidden=0 AND deleted=0 AND id NOT LIKE '%0777' LIMIT 10")]}}, tmp_path / "o"))
+    assert len(expired_once) >= 10
+    assert snap["status"] == "done" and snap["failedItems"] == 0, synced.jobs.failures(snap["id"])
+
+
+def test_permanent_failure_is_reported_and_retryable(synced, tmp_path):
+    bad = synced.db.scalar("SELECT id FROM assets WHERE id LIKE '%0777'")
+    if bad is None:
+        pytest.skip("demo library too small for the failing asset")
+    snap = wait_job(synced, run_job(synced, {"photos": {"assets": [bad]}}, tmp_path / "o"))
+    assert snap["failedItems"] >= 1
+    assert synced.jobs.failures(snap["id"])[0]["error"]
+
+
+def test_drive_and_extras(synced, tmp_path):
+    dest = tmp_path / "out"
+    sel = {"drive": {"items": [{"path": "Documents", "isFolder": True}]},
+           "extras": {"contacts": True, "calendars": ["cal-home"]}}
+    snap = wait_job(synced, run_job(synced, sel, dest))
+    assert snap["status"] == "done" and snap["failedItems"] == 0, synced.jobs.failures(snap["id"])
+    assert (dest / "iCloud Drive" / "Documents" / "Bills" / "Electricity 1 2026.pdf").exists()
+    assert (dest / "Contacts & Calendars" / "Contacts.vcf").read_text(encoding="utf-8").count("BEGIN:VCARD") == 146
+    assert "BEGIN:VEVENT" in (dest / "Contacts & Calendars" / "Home.ics").read_text(encoding="utf-8")
+
+
+def test_not_enough_space_pauses_with_a_clear_note(synced, tmp_path, monkeypatch):
+    import astryx_engine.downloader as dl
+
+    monkeypatch.setattr(dl, "disk_info", lambda p: {"ok": True, "free": 1000, "drive": "Z:"})
+    snap = wait_job(synced, run_job(synced, {"photos": {"years": [2026]}}, tmp_path / "o"), statuses=("paused",))
+    assert snap["status"] == "paused" and "Not enough space on Z:" in snap["note"]
+
+
+def test_ids_for_a_month_match_its_count(synced):
+    ym = synced.index.summary()["years"][0]["months"][0]
+    ids = synced.library_ids("library", ym=ym["ym"])
+    assert len(ids) == ym["count"] == len(set(ids))
+
+
+def test_demo_downloads_default_inside_the_data_folder(synced):
+    dest = synced.default_destination()["path"]
+    assert dest.startswith(str(synced.paths.root))
+
+
+def test_new_since_last_download_and_tile_status(synced, tmp_path):
+    ym = synced.index.summary()["years"][0]["months"][0]["ym"]
+    before = synced.index.summary()["fresh"]
+    assert before["everDownloaded"] is False and before["count"] > 0
+
+    job = synced.jobs_start({"photos": {"months": [ym]}}, {"layout": "year-month", "livePhotos": True,
+                            "batch": {"mode": "one"}}, str(tmp_path / "out"), "month")
+    wait_for(lambda: synced.jobs.snapshot(job["id"])["status"] == "done", 60)
+
+    month = synced.index.asset_ids("library", ym=ym)
+    status = synced.index.status_all()
+    assert set(month) <= set(status["done"])
+    assert status["queued"] == [] and status["failed"] == []
+
+    after = synced.index.summary()["fresh"]
+    assert after["everDownloaded"] and after["count"] == before["count"] - len(month)
+    timeline = synced.library_timeline(fresh=True)
+    assert all(s["ym"] != ym for s in timeline["sections"])
+    full = {s["ym"]: s for s in synced.library_timeline()["sections"]}
+    assert full[ym]["onPc"] == full[ym]["count"]
+
+    plan = synced.planner.build({"photos": {"fresh": True}}, {"batch": {"mode": "one"}})
+    assert plan.units == after["count"]
+
+
+def test_reminders_export_as_todos(synced, tmp_path):
+    lists = synced.extras_summary()["reminders"]
+    assert [r["title"] for r in lists] == ["Groceries", "Work", "Ideas"]
+    job = synced.jobs_start({"extras": {"reminders": ["rem-work"]}}, {"batch": {"mode": "one"}},
+                            str(tmp_path / "out"), "reminders")
+    wait_for(lambda: synced.jobs.snapshot(job["id"])["status"] == "done", 30)
+    text = (tmp_path / "out" / "Reminders" / "Work.ics").read_text(encoding="utf-8")
+    assert text.count("BEGIN:VTODO") == 88
+    assert "STATUS:COMPLETED" in text and "STATUS:NEEDS-ACTION" in text
+
+
+def test_speed_limit_is_in_megabits(engine):
+    engine.settings_set({"speedLimitMbps": 80})
+    assert engine.jobs.limiter.rate == 10_000_000  # 80 Mbit/s is 10 MB/s
+
+
+def test_failed_photos_stay_marked_after_the_download_ends(synced, tmp_path):
+    job = synced.jobs_start({"photos": {"assets": ["A000777"]}}, {"batch": {"mode": "one"}}, str(tmp_path / "o"), "x")
+    wait_for(lambda: synced.jobs.snapshot(job["id"])["status"] == "done", 120)
+    assert synced.index.status_all()["failed"] == ["A000777"]
+
+
+def _apple_error(status, body):
+    """A sign-in failure carrying a made-up Apple reply, shaped the way pyicloud raises it."""
+    import json as _json
+
+    import requests
+    from pyicloud import exceptions as ex
+
+    resp = requests.Response()
+    resp.status_code = status
+    resp._content = _json.dumps(body).encode()
+    resp.headers["Content-Type"] = "application/json"
+    inner = ex.PyiCloudAPIResponseException("refused", status, resp)
+    try:
+        try:
+            raise inner
+        except ex.PyiCloudAPIResponseException as e:
+            raise ex.PyiCloudFailedLoginException("Invalid email/password combination.", e) from e
+    except ex.PyiCloudFailedLoginException as outer:
+        return outer
+
+
+def test_refused_sign_in_says_what_apple_said():
+    from astryx_engine.backends.icloud import ICloudBackend
+
+    def reason(status, codes=(), message=None):
+        errs = [{"code": c} for c in codes] or [{}]
+        if message:
+            errs[0]["message"] = message
+        return ICloudBackend._translate(_apple_error(status, {"serviceErrors": errs}))
+
+    wrong = reason(401, ["-20101"], "Your Apple Account or password was incorrect.")
+    assert wrong.code == "bad_credentials" and "HTTP 401" in wrong.message
+    assert reason(403).code == "refused"
+    assert reason(412, message="Review your account").code == "account_review"
+    assert "Review your account" in reason(412, message="Review your account").message
+    assert reason(409, ["-20209"]).code == "locked"
+    assert reason(401, ["-20283"]).code == "refused"
+    assert reason(400).code == "bad_id"
+    odd = reason(418, message="Something new")
+    assert odd.code == "sign_in_failed" and "Something new" in odd.message
+
+
+def test_refused_sign_in_clears_half_finished_session(tmp_path, monkeypatch):
+    from astryx_engine.backends.base import BackendError
+    from astryx_engine.backends.icloud import ICloudBackend
+
+    backend = ICloudBackend(tmp_path)
+    (tmp_path / "testerexamplecom.session").write_text("{}")
+    (tmp_path / "testerexamplecom.cookiejar").write_text("")
+
+    def refuse(*_a, **_k):
+        raise _apple_error(401, {"serviceErrors": [{"code": "-20101"}]})
+
+    monkeypatch.setattr(backend, "_make", refuse)
+    with pytest.raises(BackendError) as caught:
+        backend.sign_in("tester@example.com", "not-a-real-password")
+    assert caught.value.code == "bad_credentials"
+    assert list(tmp_path.iterdir()) == []
+
+    def server_down(*_a, **_k):
+        from pyicloud import exceptions as ex
+        import requests
+
+        resp = requests.Response()
+        resp.status_code = 503
+        resp._content = b""
+        raise ex.PyiCloudAPIResponseException("Service Unavailable", 503, resp)
+
+    monkeypatch.setattr(backend, "_make", server_down)
+    with pytest.raises(BackendError) as caught:
+        backend.sign_in("tester@example.com", "not-a-real-password")
+    assert caught.value.code == "apple_down" and "keep trying" not in caught.value.message
+
+
+def test_sign_in_keeps_trusted_sessions_and_drops_others(tmp_path, monkeypatch):
+    import json as _json
+
+    from astryx_engine.backends.icloud import ICloudBackend
+
+    backend = ICloudBackend(tmp_path)
+    (tmp_path / "trustedexamplecom.session").write_text(_json.dumps({"trust_token": "t"}))
+    (tmp_path / "trustedexamplecom.cookiejar").write_text("")
+    (tmp_path / "halfexamplecom.session").write_text(_json.dumps({"session_token": "s"}))
+    (tmp_path / "halfexamplecom.cookiejar").write_text("")
+    seen = {}
+
+    def make(*_a, **_k):
+        seen["files"] = sorted(f.name for f in tmp_path.iterdir())
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(backend, "_make", make)
+    with pytest.raises(Exception):
+        backend.sign_in("tester@example.com", "not-a-real-password")
+    assert seen["files"] == ["trustedexamplecom.cookiejar", "trustedexamplecom.session"]

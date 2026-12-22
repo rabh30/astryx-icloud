@@ -1,0 +1,128 @@
+import {
+  ChevronRight, File, FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, Folder,
+  FolderOpen, HardDrive, RefreshCw,
+} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useState } from "react";
+import { Check3, Empty, Spinner } from "../components/ui";
+import { call, EngineError } from "../lib/engine";
+import { bytes, dateTime, num } from "../lib/format";
+import type { DriveItem } from "../lib/types";
+import { useApp } from "../store/app";
+
+const ICONS: Record<string, typeof File> = {
+  pdf: FileText, doc: FileText, docx: FileText, txt: FileText, pages: FileText, md: FileText, rtf: FileText,
+  xls: FileSpreadsheet, xlsx: FileSpreadsheet, numbers: FileSpreadsheet, csv: FileSpreadsheet,
+  jpg: FileImage, jpeg: FileImage, png: FileImage, heic: FileImage, gif: FileImage, psd: FileImage,
+  mp4: FileVideo, mov: FileVideo, mp3: FileAudio, m4a: FileAudio, wav: FileAudio,
+  zip: FileArchive, rar: FileArchive, "7z": FileArchive, js: FileCode, py: FileCode, json: FileCode, html: FileCode,
+};
+
+export function DrivePage() {
+  const sel = useApp((s) => s.sel);
+  const updateSel = useApp((s) => s.updateSel);
+  const [path, setPath] = useState("");
+  const [items, setItems] = useState<DriveItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [dir, setDir] = useState(1);
+
+  const load = useCallback(async (p: string, refresh = false) => {
+    setItems(null);
+    setError(null);
+    try {
+      const r = await call<{ items: DriveItem[] }>("drive.list", { path: p, refresh });
+      setItems(r.items);
+    } catch (e) {
+      setError((e as EngineError).message);
+      setItems([]);
+    }
+  }, []);
+  useEffect(() => { void load(path); }, [path, load]);
+
+  const open = (p: string, forward: boolean) => { setDir(forward ? 1 : -1); setPath(p); };
+  const parts = path ? path.split("/") : [];
+  // A file is picked if it, or any folder above it, is picked.
+  const pickedBy = (p: string) => {
+    const segs = p.split("/");
+    for (let i = segs.length; i > 0; i--) if (sel.drive.has(segs.slice(0, i).join("/"))) return segs.slice(0, i).join("/");
+    return null;
+  };
+  const inheritFrom = path ? pickedBy(path) : null;
+  const toggle = (it: DriveItem) => updateSel((s) => {
+    if (inheritFrom) return; // the whole folder is already picked
+    if (s.drive.has(it.path)) s.drive.delete(it.path);
+    else {
+      for (const k of [...s.drive.keys()]) if (k.startsWith(`${it.path}/`)) s.drive.delete(k);
+      s.drive.set(it.path, it);
+    }
+  });
+  const allHere = !!items?.length && (!!inheritFrom || items.every((i) => sel.drive.has(i.path)));
+  const pickedHere = items?.filter((i) => sel.drive.has(i.path)) ?? [];
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div className="grow">
+          <h1 className="page-title">iCloud Drive</h1>
+          <div className="sub">Folders download with everything inside them, keeping their structure and dates.</div>
+        </div>
+        <button className="btn" onClick={() => void load(path, true)}><RefreshCw aria-hidden /> Refresh</button>
+      </div>
+      <div className="toolbar">
+        <nav className="crumbs" aria-label="Folder path">
+          <button className="crumb" aria-current={!path ? "page" : undefined} onClick={() => open("", false)}>
+            <HardDrive size={14} style={{ verticalAlign: -2, marginRight: 6 }} aria-hidden />iCloud Drive
+          </button>
+          {parts.map((p, i) => (
+            <span key={i} className="row" style={{ gap: 2 }}>
+              <ChevronRight size={14} className="faint" aria-hidden />
+              <button className="crumb" aria-current={i === parts.length - 1 ? "page" : undefined}
+                onClick={() => open(parts.slice(0, i + 1).join("/"), false)}>{p}</button>
+            </span>
+          ))}
+        </nav>
+        <div className="spacer" />
+        {inheritFrom
+          ? <span className="badge">Whole folder selected</span>
+          : items && items.length > 0 && (
+            <button className="btn btn-sm" onClick={() => updateSel((s) => {
+              items.forEach((i) => (allHere ? s.drive.delete(i.path) : s.drive.set(i.path, i)));
+            })}>{allHere ? "Clear" : `Select all ${num(items.length)}`}</button>
+          )}
+      </div>
+      <div className="page-scroll scroll" style={{ paddingTop: 0 }}>
+        <div className="panel">
+          <div className="file-head"><span /><span /><span>Name</span><span>Size</span><span>Modified</span></div>
+          <AnimatePresence mode="wait" custom={dir}>
+            <motion.div key={path} className="file-list" custom={dir}
+              initial={{ opacity: 0, x: 24 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 * dir }} transition={{ duration: 0.2 }}>
+              {!items && <div style={{ padding: 40, display: "grid", placeItems: "center" }}><Spinner label="Loading folder" /></div>}
+              {error && <Empty icon={<FolderOpen />} title="Couldn’t open this folder" text={error}
+                action={<button className="btn" onClick={() => void load(path, true)}>Try again</button>} />}
+              {items && !error && items.length === 0 && <Empty icon={<FolderOpen />} title="This folder is empty" />}
+              {items?.map((it, idx) => {
+                const Icon = it.isFolder ? Folder : ICONS[it.ext?.toLowerCase()] ?? File;
+                const picked = !!inheritFrom || sel.drive.has(it.path);
+                return (
+                  <motion.div key={it.id} className="file-row" data-picked={picked}
+                    initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(idx, 20) * 0.012 }}>
+                    <Check3 plain on={picked} label={`Select ${it.name}`} onClick={() => toggle(it)} />
+                    <span className={`ficon${it.isFolder ? " folder" : ""}`}><Icon aria-hidden /></span>
+                    {it.isFolder
+                      ? <button className="name ellipsis" style={{ textAlign: "left" }} onClick={() => open(it.path, true)}>{it.name}</button>
+                      : <span className="name ellipsis">{it.name}</span>}
+                    <span className="meta num">{it.isFolder ? (it.size ? bytes(it.size) : "Folder") : bytes(it.size)}</span>
+                    <span className="meta num">{it.modified ? dateTime(it.modified) : ""}</span>
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        {pickedHere.length > 0 && !inheritFrom && (
+          <p className="faint small" style={{ marginTop: 10 }}>{num(pickedHere.length)} selected in this folder.</p>
+        )}
+      </div>
+    </div>
+  );
+}

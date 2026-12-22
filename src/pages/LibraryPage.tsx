@@ -1,0 +1,180 @@
+/** Library, album, Hidden and Recently Deleted: one grid with different scopes. */
+import { Aperture, CloudDownload, Fingerprint, Heart, Image, Images, Lock, Search, Video, ZoomIn, ZoomOut } from "lucide-react";
+import { motion } from "motion/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Empty, Segmented } from "../components/ui";
+import { PhotoGrid, type GridHandle } from "../features/library/PhotoGrid";
+import { coarseCovers, toggleScope } from "../features/library/selection";
+import { call } from "../lib/engine";
+import { bytes, num, ymShort } from "../lib/format";
+import { windowsHello } from "../lib/native";
+import type { Section } from "../lib/types";
+import { useApp } from "../store/app";
+
+const SIZES = [96, 136, 184, 248];
+const FILTERS = [
+  { value: "all", label: "All", icon: <Images aria-hidden /> },
+  { value: "photo", label: "Photos", icon: <Image aria-hidden /> },
+  { value: "video", label: "Videos", icon: <Video aria-hidden /> },
+  { value: "live", label: "Live", icon: <Aperture aria-hidden /> },
+  { value: "favorite", label: "Favourites", icon: <Heart aria-hidden /> },
+];
+
+export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpYear?: number; onlyNew?: boolean }) {
+  const albums = useApp((s) => s.albums);
+  const summary = useApp((s) => s.summary);
+  const sel = useApp((s) => s.sel);
+  const unlocked = useApp((s) => s.hiddenUnlocked);
+  const [kind, setKind] = useState("all");
+  const [fresh, setFresh] = useState(!!onlyNew);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [zoom, setZoom] = useState(() => Number(localStorage.getItem("astryx.zoom") ?? 1));
+  const [visibleYm, setVisibleYm] = useState<number | null>(null);
+  const [totals, setTotals] = useState<{ count: number; bytes: number; sections: Section[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const grid = useRef<GridHandle | null>(null);
+
+  useEffect(() => localStorage.setItem("astryx.zoom", String(zoom)), [zoom]);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSearch(query.trim()), 220);
+    return () => window.clearTimeout(t);
+  }, [query]);
+  useEffect(() => { setKind("all"); setQuery(""); setFresh(!!onlyNew); }, [scope, onlyNew]);
+
+  const version = useApp((s) => s.libraryVersion);
+  useEffect(() => {
+    let live = true;
+    call<{ count: number; bytes: number; sections: Section[] }>("library.timeline", { scope, kind, search, fresh })
+      .then((r) => live && setTotals(r));
+    return () => { live = false; };
+  }, [scope, kind, search, fresh, version]);
+
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (!jumpYear || jumped.current || !totals) return;
+    const target = totals.sections.find((x) => Math.floor(x.ym / 100) === jumpYear);
+    if (!target) return;
+    jumped.current = true;
+    window.setTimeout(() => grid.current?.scrollToYm(target.ym), 120);
+  }, [jumpYear, totals]);
+
+  const album = scope.startsWith("album:") ? albums.find((a) => a.id === scope.slice(6)) : undefined;
+  const title = scope === "library" ? "Library" : scope === "hidden" ? "Hidden" : scope === "deleted" ? "Recently Deleted"
+    : album?.name === "Live" ? "Live Photos" : album?.name ?? "Album";
+  const years = useMemo(() => {
+    const ys = new Map<number, number>();
+    for (const s of totals?.sections ?? []) if (!ys.has(Math.floor(s.ym / 100))) ys.set(Math.floor(s.ym / 100), s.ym);
+    return [...ys.entries()];
+  }, [totals]);
+
+  const allOn = fresh ? kind === "all" && scope === "library" && (sel.fresh || sel.all) : kind === "all" && (
+    scope === "library" ? sel.all
+      : scope === "hidden" ? sel.hidden
+        : scope === "deleted" ? sel.deleted
+          : scope.startsWith("album:") ? sel.albums.has(scope.slice(6)) || sel.all : false);
+
+  if (scope === "hidden" && !unlocked) return <HiddenLock count={summary?.hidden.count ?? 0} />;
+
+  const sub = scope === "deleted"
+    ? "Apple keeps these for up to 30 days. Download them here before they’re gone for good."
+    : scope === "hidden" ? "Only you can see these. They’re saved to their own folder."
+      : undefined;
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div className="grow">
+          <motion.h1 className="page-title" layoutId={`title-${scope}`}>{title}</motion.h1>
+          <div className="sub num">
+            {totals ? `${num(totals.count)} items, ${bytes(totals.bytes)}` : "Counting…"}
+            {sub && <span className="faint"> {sub}</span>}
+          </div>
+        </div>
+        <button
+          className={`btn ${allOn ? "" : "btn-primary"}`} disabled={busy || !totals?.count}
+          onClick={async () => { setBusy(true); try { await toggleScope(scope, kind, !allOn, fresh); } finally { setBusy(false); } }}
+        >
+          {allOn ? "Clear selection" : kind === "all" && !fresh ? `Select all ${num(totals?.count ?? 0)}` : `Select these ${num(totals?.count ?? 0)}`}
+        </button>
+      </div>
+      {scope === "library" && <hr className="rule-wipe swiss-only" />}
+
+      <div className="toolbar">
+        {scope !== "deleted" && scope !== "hidden" && (
+          <div className="chip-row" role="group" aria-label="Show">
+            {FILTERS.filter((f) => !(album?.kind === "smart" && f.value !== "all" && ["Videos", "Live", "Favorites"].includes(album.name)))
+              .map((f) => (
+                <button key={f.value} className="chip" aria-pressed={kind === f.value} onClick={() => setKind(f.value)}>
+                  {f.icon}{f.label}
+                </button>
+              ))}
+          </div>
+        )}
+        <button className="chip chip-fresh" aria-pressed={fresh} onClick={() => setFresh(!fresh)}
+          title="Show only photos and videos that aren’t on this PC yet">
+          <CloudDownload aria-hidden />Not on this PC
+        </button>
+        <div className="spacer" />
+        <label className="search" style={{ width: 220 }}>
+          <Search aria-hidden />
+          <span className="sr-only">Search by file name</span>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search file names" />
+        </label>
+        <Segmented
+          label="Thumbnail size" value={String(zoom)} onChange={(v) => setZoom(Number(v))}
+          options={SIZES.map((_, i) => ({ value: String(i), label: i === 0 ? <ZoomOut aria-label="Smallest" size={15} /> : i === SIZES.length - 1 ? <ZoomIn aria-label="Largest" size={15} /> : <span aria-label={`Size ${i + 1}`} className="dot-size" style={{ width: 5 + i * 3, height: 5 + i * 3 }} /> }))}
+        />
+      </div>
+
+      <div className="grid-wrap">
+        <PhotoGrid scope={scope} kind={kind} search={search} fresh={fresh} tile={SIZES[zoom] ?? 136} onVisibleYm={setVisibleYm} handleRef={grid} />
+        {years.length > 1 && (
+          <nav className="scrubber" aria-label="Jump to year">
+            {years.map(([y, ym]) => (
+              <button key={y} className="scrub-year" data-current={visibleYm != null && Math.floor(visibleYm / 100) === y}
+                data-picked={coarseCovers(sel, scope, ym)} onClick={() => grid.current?.scrollToYm(ym)}>
+                {y}
+              </button>
+            ))}
+          </nav>
+        )}
+        {visibleYm && <div className="float-month num" aria-hidden>{ymShort(visibleYm)}</div>}
+      </div>
+    </div>
+  );
+}
+
+function HiddenLock({ count }: { count: number }) {
+  const unlock = useApp((s) => s.unlockHidden);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const tryUnlock = async () => {
+    setBusy(true);
+    const res = await windowsHello("Unlock your Hidden album in Astryx");
+    setBusy(false);
+    if (res === "verified" || res === "unavailable" || res === "disabled") {
+      unlock(true);
+    } else if (res === "canceled") setMsg("Unlock cancelled.");
+    else setMsg("Windows Hello couldn’t confirm it’s you. Try again.");
+  };
+  return (
+    <div className="page">
+      <div className="lock-wrap">
+        <Empty
+          icon={<motion.span initial={{ rotate: -12 }} animate={{ rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 12 }}><Lock /></motion.span>}
+          title="Hidden is locked"
+          text={`${num(count)} hidden item${count === 1 ? "" : "s"}. Unlock with Windows Hello (face, fingerprint or PIN) to see them.`}
+          action={
+            <div className="stack" style={{ alignItems: "center", marginTop: 6 }}>
+              <button className="btn btn-primary btn-lg" onClick={tryUnlock} disabled={busy}>
+                <Fingerprint aria-hidden /> Unlock Hidden
+              </button>
+              {msg && <span className="small" role="status" style={{ color: "var(--bad)" }}>{msg}</span>}
+            </div>
+          }
+        />
+      </div>
+    </div>
+  );
+}

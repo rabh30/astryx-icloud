@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+engine/.venv/
+
+# Build output
+dist/
+src-tauri/target/
+src-tauri/gen/
+engine/build/
+engine/dist/
+*.egg-info/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local data from running the engine in development (demo library, test downloads)
+.dev-data/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
+Thumbs.db
+.DS_Store
+
+# Never commit secrets or personal session files
+*.session
+*.cookiejar
+.env
+.env.*
+
+# Claude Code session files and the update-signing keys (back these up privately)
+.claude/
+.secrets/

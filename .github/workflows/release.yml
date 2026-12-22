@@ -1,0 +1,78 @@
+# Builds the Windows installer and publishes it as a GitHub release when a version tag is pushed
+# (git tag v1.2.0 && git push origin v1.2.0). The release also carries latest.json, which installed
+# copies of Astryx read to find and verify updates.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           the contents of the private update key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Engine - install, test, package, self-check
+        working-directory: engine
+        run: |
+          python -m pip install -r requirements-lock.txt
+          python -m pip install --no-deps -e .
+          python -m pytest -q
+          pyinstaller astryx-engine.spec --noconfirm
+          dist\astryx-engine\astryx-engine.exe --self-check
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Interface dependencies
+        run: npm ci
+
+      # What's new comes from release-notes/<tag>.md (if there is one); the download line is added here.
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          f="release-notes/${GITHUB_REF_NAME}.md"
+          v="${GITHUB_REF_NAME#v}"
+          {
+            echo 'body<<ASTRYX_NOTES_END'
+            if [ -f "$f" ]; then cat "$f"; echo; fi
+            echo "**Download:** \`Astryx_${v}_x64-setup.exe\` installs for you (no admin needed). Windows may say the publisher is unknown: choose More info > Run anyway. Astryx already installed? It offers this update by itself (Settings > Updates and about)."
+            echo
+            echo "Astryx is an independent project, not made by or affiliated with Apple."
+            echo 'ASTRYX_NOTES_END'
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Astryx __VERSION__"
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

@@ -1,0 +1,418 @@
+"""The local index of the iCloud Photos library, and the thumbnail cache.
+
+Indexing reads metadata only (names, dates, sizes, album membership), so the
+app can browse, select and plan 40,000 items without downloading them.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import queue
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from .backends import Asset, Backend, BackendError, Resource
+from .db import Database
+from .events import EventBus
+
+log = logging.getLogger(__name__)
+
+# Smart albums whose membership we can work out from the asset itself.
+DERIVED_SMART = {"Videos", "Live"}
+SPECIAL_SCOPES = {"Hidden": "hidden", "Recently Deleted": "deleted"}
+# An asset counts as "on this PC" once its original has been saved by Astryx.
+ON_PC = "id IN (SELECT ref FROM ledger WHERE source='photo' AND variant='original')"
+
+
+def ym_of(ts: int) -> int:
+    d = datetime.fromtimestamp(ts) if ts > 0 else datetime(1970, 1, 1)
+    return d.year * 100 + d.month
+
+
+def resources_json(asset: Asset) -> str:
+    return json.dumps({k: {"filename": r.filename, "size": r.size, "url": r.url, "checksum": r.checksum}
+                       for k, r in asset.resources.items()})
+
+
+def resources_from(raw: str | None) -> dict[str, Resource]:
+    out: dict[str, Resource] = {}
+    for key, value in json.loads(raw or "{}").items():
+        out[key] = Resource(key, value.get("filename", ""), int(value.get("size") or 0), value.get("url"),
+                            value.get("checksum"))
+    return out
+
+
+class LibraryIndex:
+    def __init__(self, db: Database, backend_getter, bus: EventBus) -> None:
+        self.db = db
+        self._backend = backend_getter
+        self.bus = bus
+        self._sync_thread: threading.Thread | None = None
+        self._cancel = threading.Event()
+        self.state: dict[str, Any] = {"running": False, "phase": "idle", "done": 0, "total": 0, "error": None}
+
+    @property
+    def backend(self) -> Backend:
+        return self._backend()
+
+    # ---- indexing ------------------------------------------------------
+    def start_sync(self) -> dict[str, Any]:
+        if self._sync_thread and self._sync_thread.is_alive():
+            return self.state
+        self._cancel.clear()
+        self.state = {"running": True, "phase": "starting", "done": 0, "total": 0, "error": None}
+        self._sync_thread = threading.Thread(target=self._sync, name="library-sync", daemon=True)
+        self._sync_thread.start()
+        return self.state
+
+    def cancel_sync(self) -> None:
+        self._cancel.set()
+
+    def _progress(self, phase: str, done: int, total: int, force: bool = False) -> None:
+        self.state.update({"phase": phase, "done": done, "total": total})
+        data = dict(self.state)
+        if force:
+            self.bus.emit("library.sync", data)
+        else:
+            self.bus.emit_throttled("library.sync", data, every=0.3)
+
+    def _sync(self) -> None:
+        started = time.time()
+        try:
+            backend = self.backend
+            total = backend.count_library()
+            self._progress("library", 0, total, force=True)
+            buf: list[Asset] = []
+            done = 0
+            for asset in backend.iter_library():
+                if self._cancel.is_set():
+                    raise InterruptedError
+                buf.append(asset)
+                if len(buf) >= 400:
+                    self._upsert(buf, started)
+                    done += len(buf)
+                    buf.clear()
+                    self._progress("library", done, max(total, done))
+            if buf:
+                self._upsert(buf, started)
+                done += len(buf)
+            self._progress("library", done, max(total, done), force=True)
+
+            albums = backend.list_albums()
+            self._progress("albums", 0, len(albums), force=True)
+            with self.db.tx() as c:
+                for sort, album in enumerate(albums):
+                    c.execute(
+                        "INSERT INTO albums(id,name,kind,parent_id,count,sort,seen_at) VALUES(?,?,?,?,?,?,?) "
+                        "ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind, "
+                        "parent_id=excluded.parent_id, count=excluded.count, sort=excluded.sort, seen_at=excluded.seen_at",
+                        (album.id, album.name, album.kind, album.parent_id, album.count, sort, started))
+            for n, album in enumerate(albums):
+                if self._cancel.is_set():
+                    raise InterruptedError
+                self._progress("albums", n, len(albums))
+                if album.kind == "smart" and album.name in DERIVED_SMART:
+                    continue
+                special = SPECIAL_SCOPES.get(album.name) if album.kind == "smart" else None
+                members: list[str] = []
+                extra: list[Asset] = []
+                try:
+                    for asset in backend.iter_album(album.id):
+                        members.append(asset.id)
+                        if special:
+                            if special == "hidden":
+                                asset.hidden = True
+                            else:
+                                asset.deleted = True
+                            extra.append(asset)
+                except BackendError as err:
+                    log.warning("Skipping album %s: %s", album.name, err.message)
+                    continue
+                if extra:
+                    self._upsert(extra, started)
+                with self.db.tx() as c:
+                    c.execute("DELETE FROM album_assets WHERE album_id=?", (album.id,))
+                    c.executemany("INSERT OR IGNORE INTO album_assets(album_id, asset_id) VALUES(?,?)",
+                                  [(album.id, m) for m in members])
+                    cover = members[0] if members else None
+                    c.execute("UPDATE albums SET count=?, cover_id=? WHERE id=?", (len(members), cover, album.id))
+            self._derive_smart(started)
+
+            with self.db.tx() as c:
+                c.execute("DELETE FROM assets WHERE seen_at < ?", (started,))
+                c.execute("DELETE FROM albums WHERE seen_at < ?", (started,))
+                c.execute("DELETE FROM album_assets WHERE album_id NOT IN (SELECT id FROM albums)")
+                c.execute("DELETE FROM album_assets WHERE asset_id NOT IN (SELECT id FROM assets)")
+            self.db.set_kv("library.lastSync", time.time())
+            self.state = {"running": False, "phase": "done", "done": done, "total": done, "error": None}
+            self.bus.emit("library.sync", dict(self.state))
+            self.bus.emit("library.changed", {})
+        except InterruptedError:
+            self.state = {"running": False, "phase": "cancelled", "done": 0, "total": 0, "error": None}
+            self.bus.emit("library.sync", dict(self.state))
+        except BackendError as err:
+            self.state = {"running": False, "phase": "error", "done": 0, "total": 0,
+                          "error": {"code": err.code, "message": err.message}}
+            self.bus.emit("library.sync", dict(self.state))
+        except Exception as err:  # noqa: BLE001
+            log.exception("Library sync failed")
+            self.state = {"running": False, "phase": "error", "done": 0, "total": 0,
+                          "error": {"code": "unexpected", "message": f"Indexing stopped: {err}"}}
+            self.bus.emit("library.sync", dict(self.state))
+
+    def _derive_smart(self, started: float) -> None:
+        rows = self.db.query("SELECT id, name FROM albums WHERE kind='smart' AND name IN ('Videos','Live')")
+        with self.db.tx() as c:
+            for row in rows:
+                cond = "kind='video'" if row["name"] == "Videos" else "subtype='live'"
+                c.execute("DELETE FROM album_assets WHERE album_id=?", (row["id"],))
+                c.execute(f"INSERT INTO album_assets(album_id, asset_id) SELECT ?, id FROM assets "
+                          f"WHERE {cond} AND hidden=0 AND deleted=0", (row["id"],))
+                count = c.execute("SELECT COUNT(*) FROM album_assets WHERE album_id=?", (row["id"],)).fetchone()[0]
+                cover = c.execute(f"SELECT id FROM assets WHERE {cond} AND hidden=0 AND deleted=0 "
+                                  f"ORDER BY created DESC LIMIT 1").fetchone()
+                c.execute("UPDATE albums SET count=?, cover_id=? WHERE id=?",
+                          (count, cover[0] if cover else None, row["id"]))
+
+    def _upsert(self, assets: list[Asset], seen: float) -> None:
+        now = time.time()
+        rows = []
+        for a in assets:
+            extra = sum(r.size for k, r in a.resources.items() if k != "original")
+            rows.append((a.id, a.master_id, a.filename, a.kind, a.subtype, a.size, extra, a.created, a.added,
+                         ym_of(a.created), a.width, a.height, a.duration, int(a.favorite), int(a.hidden),
+                         int(a.deleted), resources_json(a), a.thumb_url, now, seen))
+        with self.db.tx() as c:
+            c.executemany(
+                "INSERT INTO assets(id,master_id,filename,kind,subtype,size,extra_size,created,added,ym,width,height,"
+                "duration,favorite,hidden,deleted,resources,thumb_url,links_at,seen_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                "master_id=excluded.master_id, filename=excluded.filename, kind=excluded.kind, subtype=excluded.subtype,"
+                "size=excluded.size, extra_size=excluded.extra_size, created=excluded.created, added=excluded.added,"
+                "ym=excluded.ym, width=excluded.width, height=excluded.height, duration=excluded.duration,"
+                "favorite=excluded.favorite, hidden=MAX(assets.hidden, excluded.hidden),"
+                "deleted=MAX(assets.deleted, excluded.deleted), resources=excluded.resources,"
+                "thumb_url=excluded.thumb_url, links_at=excluded.links_at, seen_at=excluded.seen_at",
+                rows)
+
+    def update_links(self, assets: dict[str, Asset]) -> None:
+        now = time.time()
+        with self.db.tx() as c:
+            c.executemany("UPDATE assets SET resources=?, thumb_url=?, links_at=? WHERE id=?",
+                          [(resources_json(a), a.thumb_url, now, aid) for aid, a in assets.items()])
+
+    # ---- reading -------------------------------------------------------
+    def summary(self) -> dict[str, Any]:
+        base = "FROM assets WHERE hidden=0 AND deleted=0"
+        totals = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b, "
+                             f"SUM(kind='photo') p, SUM(kind='video') v {base}")
+        years: dict[int, dict[str, Any]] = {}
+        for row in self.db.query(f"SELECT ym, COUNT(*) n, SUM(size+extra_size) b, SUM(kind='video') v, "
+                                 f"MIN(id) sample {base} GROUP BY ym ORDER BY ym DESC"):
+            y = row["ym"] // 100
+            entry = years.setdefault(y, {"year": y, "count": 0, "bytes": 0, "videos": 0, "months": []})
+            entry["count"] += row["n"]
+            entry["bytes"] += row["b"] or 0
+            entry["videos"] += row["v"] or 0
+            entry["months"].append({"ym": row["ym"], "month": row["ym"] % 100, "count": row["n"],
+                                    "bytes": row["b"] or 0})
+        for y, entry in years.items():
+            covers = self.db.query(f"SELECT id {base} AND ym/100=? ORDER BY favorite DESC, created DESC LIMIT 4", (y,))
+            entry["covers"] = [r["id"] for r in covers]
+        hidden = self.db.one("SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets WHERE hidden=1")
+        deleted = self.db.one("SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets WHERE deleted=1")
+        return {
+            "count": totals["n"] or 0, "bytes": totals["b"] or 0,
+            "photos": totals["p"] or 0, "videos": totals["v"] or 0,
+            "years": [years[y] for y in sorted(years, reverse=True)],
+            "hidden": {"count": hidden["n"], "bytes": hidden["b"]},
+            "deleted": {"count": deleted["n"], "bytes": deleted["b"]},
+            "lastSync": self.db.get_kv("library.lastSync"),
+            "fresh": self.fresh_summary(),
+            "sync": dict(self.state),
+        }
+
+    def _scope_sql(self, scope: str, kind: str = "all", year: int | None = None, ym: int | None = None,
+                   search: str = "", fresh: bool = False) -> tuple[str, list[Any]]:
+        where: list[str] = []
+        if fresh:
+            where.append(f"NOT ({ON_PC})")
+        params: list[Any] = []
+        if scope.startswith("album:"):
+            where.append("id IN (SELECT asset_id FROM album_assets WHERE album_id=?)")
+            params.append(scope[6:])
+            album = self.db.one("SELECT name, kind FROM albums WHERE id=?", (scope[6:],))
+            if not (album and album["kind"] == "smart" and album["name"] in SPECIAL_SCOPES):
+                where.append("hidden=0 AND deleted=0")
+        elif scope == "hidden":
+            where.append("hidden=1")
+        elif scope == "deleted":
+            where.append("deleted=1")
+        else:
+            where.append("hidden=0 AND deleted=0")
+        if kind == "photo":
+            where.append("kind='photo'")
+        elif kind == "video":
+            where.append("kind='video'")
+        elif kind == "live":
+            where.append("subtype='live'")
+        elif kind == "favorite":
+            where.append("favorite=1")
+        if year:
+            where.append("ym/100=?")
+            params.append(year)
+        if ym:
+            where.append("ym=?")
+            params.append(ym)
+        if search:
+            where.append("filename LIKE ?")
+            params.append(f"%{search}%")
+        return " AND ".join(where) or "1=1", params
+
+    def timeline(self, scope: str = "library", kind: str = "all", search: str = "",
+                 fresh: bool = False) -> dict[str, Any]:
+        where, params = self._scope_sql(scope, kind, search=search, fresh=fresh)
+        rows = self.db.query(f"SELECT ym, COUNT(*) n, SUM(size+extra_size) b, SUM({ON_PC}) d FROM assets "
+                             f"WHERE {where} GROUP BY ym ORDER BY ym DESC", params)
+        sections = [{"ym": r["ym"], "count": r["n"], "bytes": r["b"] or 0, "onPc": r["d"] or 0} for r in rows]
+        return {"sections": sections, "count": sum(s["count"] for s in sections),
+                "bytes": sum(s["bytes"] for s in sections)}
+
+    def assets(self, scope: str = "library", kind: str = "all", offset: int = 0, limit: int = 300,
+               year: int | None = None, ym: int | None = None, search: str = "",
+               fresh: bool = False) -> dict[str, Any]:
+        where, params = self._scope_sql(scope, kind, year, ym, search, fresh)
+        rows = self.db.query(
+            f"SELECT id, filename, kind, subtype, size, extra_size, created, ym, width, height, duration, favorite, "
+            f"deleted, added FROM assets WHERE {where} ORDER BY created DESC, id LIMIT ? OFFSET ?",
+            [*params, limit, offset])
+        return {"offset": offset, "items": [asset_row(r) for r in rows]}
+
+    def asset_ids(self, scope: str, kind: str = "all", year: int | None = None, ym: int | None = None,
+                  fresh: bool = False) -> list[str]:
+        where, params = self._scope_sql(scope, kind, year, ym, fresh=fresh)
+        return [r[0] for r in self.db.query(f"SELECT id FROM assets WHERE {where}", params)]
+
+    def status_all(self) -> dict[str, list[str]]:
+        """Where each asset stands: on this PC, waiting in a download, or failed in one.
+
+        Assets with no entry have never been downloaded by Astryx."""
+        done = [r[0] for r in self.db.query(f"SELECT id FROM assets WHERE {ON_PC}")]
+        # Waiting: in a download that hasn't finished. Failed: failed in any download
+        # still in History, until a later one saves it (then it's in the ledger).
+        rows = self.db.query(
+            "SELECT i.ref, i.status, j.status AS job FROM job_items i JOIN jobs j ON j.id=i.job_id "
+            "WHERE i.source='photo' AND i.variant='original' AND i.status IN ('pending','failed') "
+            "AND j.status != 'cancelled'")
+        done_set = set(done)
+        queued = sorted({r["ref"] for r in rows if r["status"] == "pending" and r["job"] != "done"} - done_set)
+        failed = sorted({r["ref"] for r in rows if r["status"] == "failed"} - done_set - set(queued))
+        return {"done": done, "queued": queued, "failed": failed}
+
+    def fresh_summary(self) -> dict[str, Any]:
+        """Library items not yet on this PC, and when Astryx last saved a photo."""
+        row = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets "
+                          f"WHERE hidden=0 AND deleted=0 AND NOT ({ON_PC})")
+        last = self.db.one("SELECT MAX(done_at) t, COUNT(*) n FROM ledger WHERE source='photo' AND variant='original'")
+        return {"count": row["n"] or 0, "bytes": row["b"] or 0, "lastDownload": last["t"],
+                "everDownloaded": bool(last["n"])}
+
+    def albums(self) -> list[dict[str, Any]]:
+        rows = self.db.query("SELECT a.id, a.name, a.kind, a.count, a.cover_id, "
+                             "(SELECT COALESCE(SUM(s.size+s.extra_size),0) FROM album_assets m "
+                             " JOIN assets s ON s.id=m.asset_id WHERE m.album_id=a.id) AS bytes "
+                             "FROM albums a ORDER BY a.sort")
+        return [{"id": r["id"], "name": r["name"], "kind": r["kind"], "count": r["count"], "cover": r["cover_id"],
+                 "bytes": r["bytes"]} for r in rows]
+
+
+def asset_row(r: Any) -> dict[str, Any]:
+    return {"id": r["id"], "name": r["filename"], "kind": r["kind"], "subtype": r["subtype"],
+            "size": r["size"] + r["extra_size"], "created": r["created"], "ym": r["ym"],
+            "w": r["width"], "h": r["height"], "duration": r["duration"], "fav": bool(r["favorite"]),
+            "deleted": bool(r["deleted"]), "added": r["added"]}
+
+
+class ThumbCache:
+    """Fetches small previews in the background and keeps them on disk."""
+
+    def __init__(self, folder: Path, db: Database, backend_getter, bus: EventBus, index: LibraryIndex,
+                 workers: int = 6) -> None:
+        self.folder = folder
+        self.db = db
+        self._backend = backend_getter
+        self.bus = bus
+        self.index = index
+        self._queue: queue.Queue[str] = queue.Queue()
+        self._pending: set[str] = set()
+        self._lock = threading.Lock()
+        self._ready: list[dict[str, str]] = []
+        self._ready_lock = threading.Lock()
+        for n in range(workers):
+            threading.Thread(target=self._worker, name=f"thumb-{n}", daemon=True).start()
+        threading.Thread(target=self._flusher, name="thumb-flush", daemon=True).start()
+
+    def path_for(self, asset_id: str) -> Path:
+        safe = "".join(ch for ch in asset_id if ch.isalnum() or ch in "-_")[:80] or "x"
+        return self.folder / safe[:2] / f"{safe}.jpg"
+
+    def request(self, ids: list[str]) -> dict[str, str]:
+        found: dict[str, str] = {}
+        for aid in ids[:600]:
+            p = self.path_for(aid)
+            if p.exists():
+                found[aid] = str(p)
+                continue
+            with self._lock:
+                if aid in self._pending:
+                    continue
+                self._pending.add(aid)
+            self._queue.put(aid)
+        return found
+
+    def _worker(self) -> None:
+        while True:
+            aid = self._queue.get()
+            try:
+                self._fetch(aid)
+            except Exception as err:  # noqa: BLE001
+                log.debug("thumb %s failed: %s", aid, err)
+            finally:
+                with self._lock:
+                    self._pending.discard(aid)
+
+    def _fetch(self, aid: str) -> None:
+        row = self.db.one("SELECT thumb_url, links_at FROM assets WHERE id=?", (aid,))
+        backend = self._backend()
+        url = row["thumb_url"] if row else None
+        data = None
+        try:
+            data = backend.fetch_thumb(None, aid, url)
+        except BackendError:
+            data = None
+        if data is None:
+            fresh = backend.refresh_assets([aid])
+            if aid in fresh:
+                self.index.update_links(fresh)
+                data = backend.fetch_thumb(fresh[aid], aid, fresh[aid].thumb_url)
+        if not data:
+            return
+        path = self.path_for(aid)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(path)
+        with self._ready_lock:
+            self._ready.append({"id": aid, "path": str(path)})
+
+    def _flusher(self) -> None:
+        while True:
+            time.sleep(0.15)
+            with self._ready_lock:
+                items, self._ready = self._ready, []
+            if items:
+                self.bus.emit("thumbs.ready", {"items": items})

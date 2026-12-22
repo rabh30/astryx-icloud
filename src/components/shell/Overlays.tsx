@@ -1,0 +1,58 @@
+import { ArrowDownToLine, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { batchFromSettings, usePlan } from "../../features/review/plan";
+import { bytes, num } from "../../lib/format";
+import { selectionIsEmpty, useApp } from "../../store/app";
+import { CountUp } from "../ui";
+
+/** Floating bar that appears as soon as anything is picked. */
+export function SelectionBar() {
+  const sel = useApp((s) => s.sel);
+  const settings = useApp((s) => s.settings);
+  const reviewOpen = useApp((s) => s.reviewOpen);
+  const setReview = useApp((s) => s.setReview);
+  const clearSel = useApp((s) => s.clearSel);
+  const empty = selectionIsEmpty(sel);
+  const { plan } = usePlan(sel, settings, settings ? { ...batchFromSettings(settings), mode: "one" } : null, "", false);
+  const show = !empty && !reviewOpen;
+
+  return (
+    <div className="selbar-wrap">
+      <AnimatePresence>
+        {show && (
+          <motion.div className="selbar" role="region" aria-label="Selection"
+            initial={{ y: 90, opacity: 0, scale: 0.96 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 90, opacity: 0, scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 380, damping: 30 }}>
+            <div className="grow">
+              <div className="sel-count"><CountUp value={plan?.units ?? 0} /> selected</div>
+              <div className="sel-meta num">{plan ? `${bytes(plan.bytes)}${plan.files !== plan.units ? `, ${num(plan.files)} files` : ""}` : "Adding up…"}</div>
+            </div>
+            <button className="btn btn-quiet" onClick={clearSel}><X aria-hidden /> Clear</button>
+            <button className="btn btn-primary" onClick={() => setReview(true)}><ArrowDownToLine aria-hidden /> Review download</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export function Toasts() {
+  const toasts = useApp((s) => s.toasts);
+  const dismiss = useApp((s) => s.dismissToast);
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      <AnimatePresence>
+        {toasts.map((t) => (
+          <motion.div key={t.id} className="toast" data-tone={t.tone} layout
+            initial={{ opacity: 0, y: -16, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10, scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}>
+            <span className="dot" aria-hidden />
+            <span className="grow">{t.text}</span>
+            {t.action && <button className="btn btn-sm" onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>}
+            <button className="icon-btn" style={{ width: 26, height: 26 }} aria-label="Dismiss" onClick={() => dismiss(t.id)}><X size={14} /></button>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}

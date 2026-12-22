@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2E6BFF"/>
+      <stop offset="0.55" stop-color="#7A2BFF"/>
+      <stop offset="1" stop-color="#FF2E93"/>
+    </linearGradient>
+    <radialGradient id="bloom" cx="0.25" cy="0.2" r="0.7">
+      <stop offset="0" stop-color="#3FF3E0" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#3FF3E0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.78"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="216" fill="url(#bg)"/>
+  <rect x="64" y="64" width="896" height="896" rx="216" fill="url(#bloom)"/>
+  <rect x="66" y="66" width="892" height="892" rx="214" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="4"/>
+  <!-- cloud -->
+  <path d="M332 676h372a128 128 0 0 0 14-255 176 176 0 0 0-336-38 140 140 0 0 0-50 293z" fill="url(#glass)"/>
+  <!-- arrow into the cloud: the download -->
+  <path d="M512 430v196" stroke="#6A2BFF" stroke-width="58" stroke-linecap="round"/>
+  <path d="M430 548l82 84 82-84" fill="none" stroke="#6A2BFF" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the star in Astryx -->
+  <path d="M760 206l18 46 46 18-46 18-18 46-18-46-46-18 46-18z" fill="#FFFFFF"/>
+</svg>
