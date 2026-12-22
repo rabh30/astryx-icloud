@@ -36,6 +36,10 @@ DEMO_2FA_CODE = "123456"
 LINK_LIFETIME = float(os.environ.get("ASTRYX_DEMO_LINK_LIFETIME", "900"))
 # Seconds per page of 200 items while listing; raise it to watch the reading animation.
 PAGE_DELAY = float(os.environ.get("ASTRYX_DEMO_PAGE_DELAY", "0.05"))
+# Preview timing, to try the preview queue under real-world delays.
+THUMB_DELAY = float(os.environ.get("ASTRYX_DEMO_THUMB_DELAY", "0"))
+LOOKUP_DELAY = float(os.environ.get("ASTRYX_DEMO_LOOKUP_DELAY", "0.02"))
+THUMB_LINKS_EXPIRE = os.environ.get("ASTRYX_DEMO_THUMB_LINKS_EXPIRE", "0") == "1"
 
 USER_ALBUMS = [
     "Ananya & Rohit Wedding", "Ladakh Road Trip", "Goa 2025", "Family", "Diwali 2026",
@@ -66,6 +70,7 @@ class DemoBackend(Backend):
         self._by_id: dict[str, Asset] = {}
         self._membership: dict[str, list[str]] = {}
         self._issued: dict[str, float] = {}
+        self.lookups = 0  # link renewals asked for, for tests
         self._lock = threading.Lock()
         self._throttle_until = 0.0
 
@@ -212,8 +217,15 @@ class DemoBackend(Backend):
         self._issued[asset.id] = now
         for res in asset.resources.values():
             res.url = f"demo://{asset.id}/{res.variant}?t={int(now)}"
-        asset.thumb_url = f"demo://{asset.id}/thumb"
+        asset.thumb_url = f"demo://{asset.id}/thumb?t={int(now)}"
         return asset
+
+    @staticmethod
+    def _link_ok(url: str | None) -> bool:
+        try:
+            return bool(url) and time.time() - int(url.rsplit("t=", 1)[1]) <= LINK_LIFETIME
+        except (IndexError, ValueError):
+            return False
 
     def count_library(self) -> int:
         return len(self._visible())
@@ -243,9 +255,10 @@ class DemoBackend(Backend):
         for aid in self._membership.get(album_id, []):
             yield self._issue(self._by_id[aid])
 
-    def refresh_assets(self, ids: list[str]) -> dict[str, Asset]:
+    def refresh_assets(self, ids: list[str], thorough: bool = True) -> dict[str, Asset]:
         self._build()
-        time.sleep(0.02)
+        self.lookups += 1
+        time.sleep(LOOKUP_DELAY)  # one request to iCloud, however many ids
         return {i: self._issue(self._by_id[i]) for i in ids if i in self._by_id}
 
     # ---- bytes ---------------------------------------------------------
@@ -316,6 +329,9 @@ class DemoBackend(Backend):
         return body + pad
 
     def fetch_thumb(self, asset: Asset | None, asset_id: str, thumb_url: str | None) -> bytes | None:
+        time.sleep(THUMB_DELAY)
+        if THUMB_LINKS_EXPIRE and not self._link_ok(thumb_url):
+            return None  # like Apple's expired links
         img = paint(asset_id, 360, 360)
         buf = io.BytesIO()
         img.save(buf, "JPEG", quality=80)

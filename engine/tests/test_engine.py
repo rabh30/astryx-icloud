@@ -470,3 +470,49 @@ def test_auto_reads_everything_the_first_time(engine):
     engine.auth_sign_in("tester@example.com", "secret")
     engine.auth_verify(DEMO_2FA_CODE)
     assert _sync(engine, "auto")["mode"] == "full"
+
+
+# ---- previews -----------------------------------------------------------------
+def _visible_ids(engine, n, offset=0):
+    return [r["id"] for r in engine.db.query(
+        "SELECT id FROM assets WHERE hidden=0 AND deleted=0 ORDER BY created DESC LIMIT ? OFFSET ?", (n, offset))]
+
+
+def _age_links(engine):
+    engine.db.execute("UPDATE assets SET links_at = 0")
+
+
+def test_stale_preview_links_are_renewed_in_one_request_per_batch(synced):
+    _age_links(synced)
+    ids = _visible_ids(synced, 40)
+    before = synced._backend.lookups
+    assert synced.thumbs_request(ids)["ready"] == {}
+    wait_for(lambda: all(synced.thumbs.path_for(i).exists() for i in ids), 20)
+    assert synced._backend.lookups - before <= 2  # not 40
+
+
+def test_tiles_on_screen_now_jump_the_line(synced, monkeypatch):
+    import astryx_engine.backends.demo as demo
+
+    monkeypatch.setattr(demo, "THUMB_DELAY", 0.05)
+    _age_links(synced)
+    earlier = _visible_ids(synced, 300, offset=100)   # scrolled past
+    now = _visible_ids(synced, 24)                     # on screen now
+    synced.thumbs_request(earlier[:150])
+    synced.thumbs_request(earlier[150:], drop=earlier[:150])
+    synced.thumbs_request(now, drop=earlier[150:])
+    wait_for(lambda: all(synced.thumbs.path_for(i).exists() for i in now), 10)
+    fetched = sum(synced.thumbs.path_for(i).exists() for i in earlier)
+    assert fetched < 150  # most of the scrolled-past tiles were never fetched
+
+
+def test_expired_preview_links_that_looked_fresh_are_renewed(synced, monkeypatch):
+    import astryx_engine.backends.demo as demo
+
+    monkeypatch.setattr(demo, "THUMB_LINKS_EXPIRE", True)
+    monkeypatch.setattr(demo, "LINK_LIFETIME", -1)  # every link already expired…
+    ids = _visible_ids(synced, 5)
+    synced.db.execute("UPDATE assets SET links_at = ?", (time.time(),))  # …but saved as fresh
+    before = synced._backend.lookups
+    synced.thumbs_request(ids)
+    wait_for(lambda: synced._backend.lookups > before, 10)  # tried, failed, renewed in bulk

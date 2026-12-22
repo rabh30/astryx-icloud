@@ -540,10 +540,17 @@ class ICloudBackend(Backend):
         name = getattr(album, "name", "")
         yield from self._iterate(album, SUBTYPE_BY_ALBUM.get(name, ""))
 
-    def refresh_assets(self, ids: list[str]) -> dict[str, Asset]:
-        """Re-read records to get fresh signed links, 100 at a time."""
+    def refresh_assets(self, ids: list[str], thorough: bool = True) -> dict[str, Asset]:
+        """Re-read records to get fresh signed links: one CloudKit lookup per 100 items.
+
+        thorough=False (previews) stops there; downloads also try item by item for anything the
+        lookup missed, which is slow because it searches the library for each one."""
         out: dict[str, Asset] = {}
         if not ids:
+            return out
+        if len(ids) > 100:
+            for i in range(0, len(ids), 100):
+                out.update(self.refresh_assets(ids[i:i + 100], thorough))
             return out
         photos = self._photos
         try:
@@ -581,8 +588,10 @@ class ICloudBackend(Backend):
         except BackendError:
             raise
         except Exception as err:  # noqa: BLE001
-            log.debug("Bulk link refresh unavailable (%s); refreshing one by one", err)
+            log.warning("Bulk link refresh failed (%s)", type(err).__name__)
         missing = [i for i in ids if i not in out]
+        if not thorough:
+            return out
         for aid in missing:
             try:
                 with self._api_lock:

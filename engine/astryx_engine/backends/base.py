@@ -150,8 +150,9 @@ class Backend(ABC):
         """Assets in an album (also used for Hidden and Recently Deleted)."""
 
     @abstractmethod
-    def refresh_assets(self, ids: list[str]) -> dict[str, Asset]:
-        """Fresh records (with new download links) for these asset ids."""
+    def refresh_assets(self, ids: list[str], thorough: bool = True) -> dict[str, Asset]:
+        """Fresh records (with new download links) for these asset ids. With thorough=False only the
+        quick bulk route is used (previews); downloads may also try slower item-by-item lookups."""
 
     @abstractmethod
     def open_resource(self, asset_id: str, resource: Resource, offset: int = 0) -> Download: ...

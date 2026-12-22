@@ -7,8 +7,9 @@ app can browse, select and plan 40,000 items without downloading them.
 from __future__ import annotations
 
 import json
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
-import queue
 import threading
 import time
 from datetime import datetime
@@ -414,20 +415,34 @@ def asset_row(r: Any) -> dict[str, Any]:
 
 
 class ThumbCache:
-    """Fetches small previews in the background and keeps them on disk."""
+    """Fetches small previews in the background and keeps them on disk.
+
+    What's on screen comes first: each request goes to the front of the line, in the order the
+    tiles appeared, and tiles that scroll away are dropped from the line. Work happens in batches:
+    stale links for up to BATCH items are renewed with one request to iCloud, then the previews
+    download side by side.
+    """
+
+    BATCH = 48
+    # Links younger than this are tried as they are; older ones are renewed in bulk first.
+    FRESH_LINKS = 20 * 60
+    QUEUE_MAX = 4000
 
     def __init__(self, folder: Path, db: Database, backend_getter, bus: EventBus, index: LibraryIndex,
-                 workers: int = 6) -> None:
+                 workers: int = 3, downloads: int = 16) -> None:
         self.folder = folder
         self.db = db
         self._backend = backend_getter
         self.bus = bus
         self.index = index
-        self._queue: queue.Queue[str] = queue.Queue()
-        self._pending: set[str] = set()
-        self._lock = threading.Lock()
+        self._line: deque[str] = deque()  # front = wanted most
+        self._queued: set[str] = set()
+        self._busy: set[str] = set()
+        self._cond = threading.Condition()
+        self._pool = ThreadPoolExecutor(max_workers=downloads, thread_name_prefix="thumb-get")
         self._ready: list[dict[str, str]] = []
         self._ready_lock = threading.Lock()
+        self._ready_event = threading.Event()
         for n in range(workers):
             threading.Thread(target=self._worker, name=f"thumb-{n}", daemon=True).start()
         threading.Thread(target=self._flusher, name="thumb-flush", daemon=True).start()
@@ -436,58 +451,110 @@ class ThumbCache:
         safe = "".join(ch for ch in asset_id if ch.isalnum() or ch in "-_")[:80] or "x"
         return self.folder / safe[:2] / f"{safe}.jpg"
 
-    def request(self, ids: list[str]) -> dict[str, str]:
+    def request(self, ids: list[str], drop: list[str] | None = None) -> dict[str, str]:
+        """Previews on disk now; the rest join the front of the line. `drop`: tiles no longer on screen."""
         found: dict[str, str] = {}
+        wanted: list[str] = []
         for aid in ids[:600]:
             p = self.path_for(aid)
             if p.exists():
                 found[aid] = str(p)
-                continue
-            with self._lock:
-                if aid in self._pending:
+            else:
+                wanted.append(aid)
+        with self._cond:
+            for aid in drop or ():
+                self._queued.discard(aid)  # left in the deque; skipped when reached
+            for aid in reversed(wanted):
+                if aid in self._busy:
                     continue
-                self._pending.add(aid)
-            self._queue.put(aid)
+                self._line.appendleft(aid)
+                self._queued.add(aid)
+            while len(self._line) > self.QUEUE_MAX:
+                self._queued.discard(self._line.pop())
+            self._cond.notify_all()
         return found
+
+    def _take(self) -> list[str]:
+        with self._cond:
+            while True:
+                batch: list[str] = []
+                while self._line and len(batch) < self.BATCH:
+                    aid = self._line.popleft()
+                    if aid in self._queued:
+                        self._queued.discard(aid)
+                        self._busy.add(aid)
+                        batch.append(aid)
+                if batch:
+                    return batch
+                self._cond.wait()
 
     def _worker(self) -> None:
         while True:
-            aid = self._queue.get()
+            batch = self._take()
             try:
-                self._fetch(aid)
+                self._fetch_batch(batch)
             except Exception as err:  # noqa: BLE001
-                log.debug("thumb %s failed: %s", aid, err)
+                log.warning("Previews: a batch of %d failed (%s)", len(batch), type(err).__name__)
             finally:
-                with self._lock:
-                    self._pending.discard(aid)
+                with self._cond:
+                    self._busy.difference_update(batch)
 
-    def _fetch(self, aid: str) -> None:
-        row = self.db.one("SELECT thumb_url, links_at FROM assets WHERE id=?", (aid,))
+    def _fetch_batch(self, batch: list[str]) -> None:
         backend = self._backend()
-        url = row["thumb_url"] if row else None
-        data = None
+        marks = ",".join("?" * len(batch))
+        rows = {r["id"]: r for r in self.db.query(
+            f"SELECT id, thumb_url, links_at FROM assets WHERE id IN ({marks})", batch)}
+        now = time.time()
+        stale = [a for a in batch if a not in rows or not rows[a]["thumb_url"]
+                 or now - (rows[a]["links_at"] or 0) > self.FRESH_LINKS]
+        urls = {a: rows[a]["thumb_url"] for a in batch if a not in stale}
+        if stale:
+            urls.update(self._renew(backend, stale))
+        failed = self._download(backend, urls)
+        again = [a for a in failed if a not in stale]  # looked fresh but wasn't
+        if again:
+            self._download(backend, self._renew(backend, again))
+
+    def _renew(self, backend: Backend, ids: list[str]) -> dict[str, str]:
         try:
-            data = backend.fetch_thumb(None, aid, url)
-        except BackendError:
-            data = None
-        if data is None:
-            fresh = backend.refresh_assets([aid])
-            if aid in fresh:
-                self.index.update_links(fresh)
-                data = backend.fetch_thumb(fresh[aid], aid, fresh[aid].thumb_url)
-        if not data:
-            return
-        path = self.path_for(aid)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".part")
-        tmp.write_bytes(data)
-        tmp.replace(path)
-        with self._ready_lock:
-            self._ready.append({"id": aid, "path": str(path)})
+            fresh = backend.refresh_assets(ids, thorough=False)
+        except BackendError as err:
+            log.warning("Previews: couldn't renew links for %d items (%s)", len(ids), err.code)
+            return {}
+        if fresh:
+            self.index.update_links(fresh)
+        if len(fresh) < len(ids):
+            log.info("Previews: iCloud gave links for %d of %d items", len(fresh), len(ids))
+        return {a: x.thumb_url for a, x in fresh.items() if x.thumb_url}
+
+    def _download(self, backend: Backend, urls: dict[str, str]) -> list[str]:
+        """Fetch previews side by side; returns the ids that failed."""
+        jobs = {self._pool.submit(backend.fetch_thumb, None, aid, url): aid for aid, url in urls.items()}
+        failed: list[str] = []
+        for job in as_completed(jobs):
+            aid = jobs[job]
+            try:
+                data = job.result()
+            except Exception:  # noqa: BLE001
+                data = None
+            if not data:
+                failed.append(aid)
+                continue
+            path = self.path_for(aid)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(f".{threading.get_ident()}.part")
+            tmp.write_bytes(data)
+            tmp.replace(path)
+            with self._ready_lock:
+                self._ready.append({"id": aid, "path": str(path)})
+            self._ready_event.set()
+        return failed
 
     def _flusher(self) -> None:
         while True:
-            time.sleep(0.15)
+            self._ready_event.wait()
+            time.sleep(0.04)  # gather previews that land together into one message
+            self._ready_event.clear()
             with self._ready_lock:
                 items, self._ready = self._ready, []
             if items:

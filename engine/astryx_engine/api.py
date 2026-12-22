@@ -201,10 +201,11 @@ class Engine:
         """Every asset id in a scope; the interface uses it to turn a month or year into single picks."""
         return self.index.asset_ids(scope, kind, year, ym, fresh)
 
-    def thumbs_request(self, ids: list[str]) -> dict[str, Any]:
+    def thumbs_request(self, ids: list[str], drop: list[str] | None = None) -> dict[str, Any]:
+        """Previews for tiles on screen now (front of the line); `drop` lists tiles scrolled away."""
         if not self.signed_in:
             return {"ready": {}}
-        return {"ready": self.thumbs.request(ids)}
+        return {"ready": self.thumbs.request(ids, drop)}
 
     # ---- drive & extras ----------------------------------------------------
     def drive_list(self, path: str = "", refresh: bool = False) -> dict[str, Any]:
