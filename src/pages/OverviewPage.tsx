@@ -1,8 +1,9 @@
 import { ArrowDownToLine, CalendarRange, CloudDownload, FolderOpen, Images, Pause, Play, RefreshCw, Video } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Thumb } from "../components/Thumb";
 import { Check3, CountUp, Progress, Spinner } from "../components/ui";
 import { toggleScope } from "../features/library/selection";
+import { ReadingShow } from "../features/reading/ReadingShow";
 import { call } from "../lib/engine";
 import { bytes, duration, num, relative, speed } from "../lib/format";
 import { useApp } from "../store/app";
@@ -20,6 +21,7 @@ export function OverviewPage() {
   const updateSel = useApp((s) => s.updateSel);
   const startSync = useApp((s) => s.startSync);
   const setReview = useApp((s) => s.setReview);
+  const readingStyle = useApp((s) => s.settings?.readingAnimation ?? "years");
 
   const active = Object.values(jobs).find((j) => j.status === "running")
     ?? Object.values(jobs).find((j) => (j.status === "paused" || j.status === "queued"));
@@ -63,6 +65,15 @@ export function OverviewPage() {
               </div>
             </div>
           </motion.div>
+
+          <AnimatePresence initial={false}>
+            {syncing && readingStyle !== "off" && (
+              <motion.div key="reading" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }} style={{ overflow: "hidden" }}>
+                <ReadingShow style={readingStyle} />
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <div className="ov-hero">
             <motion.section variants={rise} className="panel hero-card" aria-label="Library size">

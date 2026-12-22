@@ -209,7 +209,8 @@ class LibraryIndex:
     def summary(self) -> dict[str, Any]:
         base = "FROM assets WHERE hidden=0 AND deleted=0"
         totals = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b, "
-                             f"SUM(kind='photo') p, SUM(kind='video') v {base}")
+                             f"SUM(kind='photo') p, SUM(kind='video') v, SUM(subtype='live') l, "
+                             f"SUM(subtype='screenshot') s {base}")
         years: dict[int, dict[str, Any]] = {}
         for row in self.db.query(f"SELECT ym, COUNT(*) n, SUM(size+extra_size) b, SUM(kind='video') v, "
                                  f"MIN(id) sample {base} GROUP BY ym ORDER BY ym DESC"):
@@ -228,6 +229,7 @@ class LibraryIndex:
         return {
             "count": totals["n"] or 0, "bytes": totals["b"] or 0,
             "photos": totals["p"] or 0, "videos": totals["v"] or 0,
+            "live": totals["l"] or 0, "screenshots": totals["s"] or 0,
             "years": [years[y] for y in sorted(years, reverse=True)],
             "hidden": {"count": hidden["n"], "bytes": hidden["b"]},
             "deleted": {"count": deleted["n"], "bytes": deleted["b"]},

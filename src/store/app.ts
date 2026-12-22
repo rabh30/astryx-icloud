@@ -251,6 +251,7 @@ export const useApp = create<AppState>((set, get) => ({
 export function connectEngine() {
   const st = useApp;
   let lastStatus: Record<string, string> = {};
+  let lastSummaryAt = 0;
 
   onEngine((ev) => {
     const s = st.getState();
@@ -271,6 +272,11 @@ export function connectEngine() {
         break;
       case "library.sync":
         st.setState({ sync: ev.data });
+        // While reading, refresh the counts every few seconds so the reading animation can grow with them.
+        if (ev.data.running && ev.data.phase === "library" && Date.now() - lastSummaryAt > 2500) {
+          lastSummaryAt = Date.now();
+          void s.refreshSummary();
+        }
         if (ev.data.phase === "done") {
           void s.refreshSummary();
           void s.refreshAlbums();

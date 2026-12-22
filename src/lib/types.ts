@@ -3,10 +3,12 @@
 export type ThemeId = "glass" | "neu" | "vibrant" | "swiss" | "aurora" | "oled";
 export type ModePref = "light" | "dark" | "system";
 
+export type ReadingStyle = "years" | "ring" | "rain" | "mosaic" | "orbit" | "scan" | "quiet" | "stacks" | "off";
 export interface Settings {
   theme: ThemeId;
   mode: ModePref;
   motion: "full" | "reduced";
+  readingAnimation: ReadingStyle;
   destination: string;
   concurrency: number;
   speedLimitMbps: number;
@@ -86,6 +88,9 @@ export interface LibrarySummary {
   bytes: number;
   photos: number;
   videos: number;
+  /** Live Photos and screenshots, both also counted in photos. */
+  live: number;
+  screenshots: number;
   years: YearSummary[];
   hidden: { count: number; bytes: number };
   deleted: { count: number; bytes: number };

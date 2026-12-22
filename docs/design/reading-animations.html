@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astryx: reading animations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #07081a; --text: #f3f4ff; --text-2: #c5c8ea; --text-3: #9599c4;
+    --accent: #8b93ff; --pink: #f472b6; --violet: #c084fc; --cyan: #22d3ee; --amber: #fbbf24;
+    --line: rgba(255,255,255,.1); --panel: rgba(255,255,255,.07); --panel-border: rgba(255,255,255,.14);
+    --fill: linear-gradient(90deg, #818cf8, #c084fc 60%, #f472b6);
+    font-family: "Plus Jakarta Sans", "Segoe UI Variable", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 48px 32px 80px; }
+  header.top { display: flex; align-items: end; gap: 24px; margin-bottom: 32px; }
+  header.top .grow { flex: 1; }
+  h1 { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; margin: 0 0 8px; }
+  .intro { color: var(--text-2); font-size: 15px; line-height: 1.55; max-width: 68ch; margin: 0; }
+  button.replay {
+    font: inherit; font-weight: 650; font-size: 14px; color: #0a0c1d; background: #aab0ff;
+    border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer;
+  }
+  button.replay:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  .opt h2 { font-size: 18px; font-weight: 750; margin: 14px 0 4px; letter-spacing: -0.01em; }
+  .opt h2 span { color: var(--text-3); font-weight: 600; margin-right: 6px; }
+  .opt p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.5; max-width: 62ch; }
+  .opt p.where { color: var(--text-3); font-size: 13px; margin-top: 6px; }
+
+  /* The mini Overview: greeting, the reading line, then the stage */
+  .frame {
+    position: relative; height: 320px; border-radius: 18px; overflow: hidden;
+    border: 1px solid var(--panel-border);
+    background:
+      radial-gradient(55% 60% at 8% 0%, rgba(67,56,202,.6) 0%, transparent 70%),
+      radial-gradient(45% 50% at 95% 10%, rgba(157,23,77,.45) 0%, transparent 70%),
+      radial-gradient(60% 60% at 65% 110%, rgba(14,116,144,.45) 0%, transparent 70%),
+      #0a0c1d;
+  }
+  .fhead { position: absolute; left: 24px; right: 24px; top: 20px; z-index: 2; }
+  .greet { font-size: 26px; font-weight: 800; letter-spacing: -0.035em; }
+  .sync-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; color: var(--text-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 rgba(139,147,255,.6); animation: ping 1.6s infinite; flex: none; }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(139,147,255,.55); } 80%, 100% { box-shadow: 0 0 0 9px rgba(139,147,255,0); } }
+  .stage { position: absolute; left: 0; right: 0; top: 92px; bottom: 0; }
+  .stage canvas { width: 100%; height: 100%; display: block; }
+
+  /* 2: histogram */
+  .hist { position: absolute; inset: 16px 24px 18px; display: flex; flex-direction: column; }
+  .hist .now { font-size: 13px; color: var(--text-3); height: 18px; }
+  .hist .now b { color: var(--text); font-weight: 700; }
+  .bars { flex: 1; display: flex; align-items: flex-end; gap: 8px; padding-top: 18px; }
+  .bar { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 6px; }
+  .bar .col { width: 100%; border-radius: 6px 6px 3px 3px; background: var(--fill); background-size: 100% 300%; opacity: .55; min-height: 3px; position: relative; transition: opacity .3s; }
+  .bar .col.empty { background: rgba(255,255,255,.08); opacity: 1; }
+  .bar.cur .col { opacity: 1; box-shadow: 0 0 22px rgba(192,132,252,.55); }
+  .bar .n { font-size: 10.5px; color: var(--text-2); font-variant-numeric: tabular-nums; height: 13px; white-space: nowrap; }
+  .bar .y { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .bar.cur .y { color: var(--text); font-weight: 700; }
+
+  /* chip overlay */
+  .chip {
+    position: absolute; right: 18px; bottom: 16px; z-index: 3; padding: 8px 14px; border-radius: 12px;
+    background: rgba(18,20,44,.72); border: 1px solid var(--panel-border); backdrop-filter: blur(10px);
+    font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums;
+  }
+  .chip b { color: var(--text); font-size: 20px; font-weight: 800; letter-spacing: -0.03em; margin-right: 6px; }
+
+  /* 6: ring */
+  .ringwrap { position: absolute; inset: 6px 24px 10px; display: flex; align-items: center; gap: 34px; }
+  .ringwrap svg { width: 200px; height: 200px; flex: none; overflow: visible; }
+  .ringwrap .center-n { font-size: 26px; font-weight: 800; letter-spacing: -0.035em; fill: var(--text); font-variant-numeric: tabular-nums; }
+  .ringwrap .center-k { font-size: 12px; fill: var(--text-3); }
+  .legend { display: grid; gap: 12px; font-size: 14px; color: var(--text-2); min-width: 0; }
+  .legend div { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .legend b { color: var(--text); font-weight: 700; margin-left: auto; padding-left: 18px; }
+  .spin { transform-origin: 100px 100px; animation: spin 14s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 7: quiet card */
+  .quiet { position: absolute; inset: 10px 24px 22px; border-radius: 16px; background: var(--panel); border: 1px solid var(--panel-border); padding: 20px 22px; display: flex; flex-direction: column; }
+  .quiet .label { font-size: 13px; color: var(--text-3); }
+  .quiet .big { font-size: 52px; font-weight: 800; letter-spacing: -0.045em; line-height: 1; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .quiet .big small { font-size: 22px; color: var(--text-2); margin-left: 6px; letter-spacing: -0.02em; }
+  .track { position: relative; height: 8px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; margin-top: auto; }
+  .track .fillbar { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--fill); }
+  .track .fillbar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); width: 60px; animation: sheen 1.6s ease-in-out infinite; }
+  @keyframes sheen { from { transform: translateX(-60px); } to { transform: translateX(600px); } }
+  .quiet .meta { margin-top: 10px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; }
+  .roll { display: inline-block; }
+  .roll.tick { animation: tick .35s ease-out; }
+  @keyframes tick { from { transform: translateY(-6px); opacity: .3; } to { transform: none; opacity: 1; } }
+
+  /* 9: the line itself, inline */
+  .inline-only .stage { top: 92px; }
+  .mini-thumbs { display: inline-flex; gap: 3px; margin-left: 4px; }
+  .mini-thumbs i { width: 14px; height: 14px; border-radius: 4px; display: block; animation: pop .45s cubic-bezier(.3,1.6,.5,1) both; }
+  @keyframes pop { from { transform: scale(.2); opacity: 0; } }
+  .line-bar { position: absolute; left: 24px; right: 24px; top: 84px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .line-bar span { position: absolute; inset: 0 auto 0 0; background: var(--fill); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dot, .spin, .track .fillbar::after, .mini-thumbs i, .roll.tick { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="grow">
+      <h1>While Astryx reads your library</h1>
+      <p class="intro">Eight ways to animate the line under the greeting. Each one runs on made-up numbers sized like your library (27,757 items) and uses only what the app knows while reading: how many items it has read, the total, and the photo, video and year counts that fill in as it goes. When reading finishes, each one settles into the normal Overview.</p>
+    </div>
+    <button class="replay" id="replay">Replay all</button>
+  </header>
+
+  <div class="grid">
+    <section class="opt">
+      <div class="frame" data-mock="rain"><div class="fhead"><div class="greet">Good evening</div><div class="sync-line"><span class="dot"></span><span class="txt"></span></div></div><div class="stage"><canvas></canvas></div></div>
+      <h2><span>1</span>Cloud rain</h2>
+      <p>Little photo tiles drop out of a cloud and fill a grid, one tile for every few hundred items read.</p>
+      <p class="where">Fills the space below the greeting during the first read.</p>
+    </section>
+
+    <section class="opt">
+      <div class="frame" data-mock="hist"><div class="fhead"><div class="greet">Good evening</div><div class="sync-line"><span class="dot"></span><span class="txt"></span></div></div><div class="stage"><div class="hist"><div class="now"></div><div class="bars"></div></div></div></div>
+      <h2><span>2</span>Years rising</h2>
+      <p>A bar per year grows as its photos are found, newest year first. The year being read glows, so you see where in your history Astryx is.</p>
+      <p class="where">Below the greeting. Stays useful after reading: it becomes the year chart.</p>
+    </section>
+
+    <section class="opt">
+      <div class="frame" data-mock="mosaic"><div class="fhead"><div class="greet">Good evening</div><div class="sync-line"><span class="dot"></span><span class="txt"></span></div></div><div class="stage"><canvas></canvas><div class="chip"><b class="pct">0%</b>read</div></div></div>
+      <h2><span>3</span>Mosaic wave</h2>
+      <p>Empty tile outlines light up in a diagonal wave, like a photo grid developing. The edge of the wave is the progress.</p>
+      <p class="where">Below the greeting, or behind the whole Overview at low strength.</p>
+    </section>
+
+    <section class="opt">
+      <div class="frame" data-mock="orbit"><div class="fhead"><div class="greet">Good evening</div><div class="sync-line"><span class="dot"></span><span class="txt"></span></div></div><div class="stage"><canvas></canvas></div></div>
+      <h2><span>4</span>Orbit</h2>
+      <p>Photos, videos and Live Photos circle the Astryx icon and get pulled in as they're read. The icon pulses with each catch.</p>
+      <p class="where">A centred moment for the very first read, before there's anything else to show.</p>
+    </section>
+
+    <section class="opt">
+      <div class="frame" data-mock="scan"><div class="fhead"><div class="greet">Good evening</div><div class="sync-line"><span class="dot"></span><span class="txt"></span></div></div><div class="stage"><canvas></canvas></div></div>
+      <h2><span>5</span>Contact sheet scan</h2>
+      <p>A strip of thumbnails slides under a scan line. Grey before the line, in colour after it, with Live, Video and Panorama tags appearing as each kind is recognised.</p>
+      <p class="where">A band below the greeting; works for first reads and re-checks.</p>
+    </section>
+
+    <section class="opt">
+      <div class="frame" data-mock="ring"><div class="fhead"><div class="greet">Good evening</div><div class="sync-line"><span class="dot"></span><span class="txt"></span></div></div><div class="stage">
+        <div class="ringwrap">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <circle cx="100" cy="100" r="90" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="1" stroke-dasharray="2 7" class="spin"/>
+            <circle cx="100" cy="100" r="74" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="14"/>
+            <g transform="rotate(-90 100 100)" class="segs"></g>
+            <text x="100" y="104" text-anchor="middle" class="center-n">0</text>
+            <text x="100" y="124" text-anchor="middle" class="center-k">of 27,757</text>
+          </svg>
+          <div class="legend"></div>
+        </div>
+      </div></div>
+      <h2><span>6</span>Sorting ring</h2>
+      <p>A ring fills as items are read, split by kind, with the counts beside it. You learn what's in the library while you wait.</p>
+      <p class="where">Takes the place of the library-size card until reading finishes.</p>
+    </section>
+
+    <section class="opt">
+      <div class="frame" data-mock="quiet"><div class="fhead"><div class="greet">Good evening</div><div class="sync-line"><span class="dot"></span><span class="txt"></span></div></div><div class="stage">
+        <div class="quiet">
+          <div class="label">Photos and videos found so far</div>
+          <div class="big"><span class="roll">0</span><small>items</small></div>
+          <div class="track"><div class="fillbar"></div></div>
+          <div class="meta"><span class="left"></span><span class="right"></span></div>
+        </div>
+      </div></div>
+      <h2><span>7</span>Quiet counter</h2>
+      <p>No show, just a big number that ticks up, a bar with a soft sheen and the time left. The calmest option.</p>
+      <p class="where">The library-size card, while reading.</p>
+    </section>
+
+    <section class="opt">
+      <div class="frame" data-mock="stacks"><div class="fhead"><div class="greet">Good evening</div><div class="sync-line"><span class="dot"></span><span class="txt"></span></div></div><div class="stage"><canvas></canvas></div></div>
+      <h2><span>8</span>Year stacks</h2>
+      <p>Photo cards fly in and drop onto stacks by year, each stack growing with its count. Playful, and it shows how your years compare.</p>
+      <p class="where">Below the greeting during the first read.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+  const TOTAL = 27757, RUN = 12500, HOLD = 2600, CYCLE = RUN + HOLD;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fmt = (n) => Math.round(n).toLocaleString("en-US");
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rnd = (i, k = 0) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  const easeBack = (t) => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+  const PHOTO = [["#f6d365","#fda085"],["#84fab0","#8fd3f4"],["#a18cd1","#fbc2eb"],["#5ee7df","#b490ca"],["#30cfd0","#4a3a8a"],["#fbc2eb","#a6c1ee"],["#43e97b","#38f9d7"],["#fa709a","#fee140"],["#667eea","#764ba2"],["#89f7fe","#66a6ff"],["#c79081","#dfa579"],["#2c3e50","#4ca1af"]];
+  const KINDS = [
+    { name: "Photos", share: .71, c: "#8b93ff" },
+    { name: "Live Photos", share: .14, c: "#c084fc" },
+    { name: "Videos", share: .1, c: "#f472b6" },
+    { name: "Screenshots", share: .05, c: "#22d3ee" },
+  ];
+  const YEARS = [2026,2025,2024,2023,2022,2021,2020,2019,2018,2017,2016,2015,2014];
+  const YW = [9,15,13,14,10,12,9,7,8,6,5,4,3];
+  const YSUM = YW.reduce((a, b) => a + b, 0);
+  const YCOUNT = YW.map((w) => Math.round(w / YSUM * TOTAL));
+
+  function fit(c) {
+    const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+    const W = Math.round(r.width * d), H = Math.round(r.height * d);
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const ctx = c.getContext("2d"); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
+    return { ctx, w: r.width, h: r.height };
+  }
+  function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+  function photo(ctx, x, y, w, h, i, r = 4, alpha = 1) {
+    const [a, b] = PHOTO[Math.floor(rnd(i, 9) * PHOTO.length)];
+    const g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, a); g.addColorStop(1, b);
+    ctx.globalAlpha = alpha * .9; ctx.fillStyle = g; rr(ctx, x, y, w, h, r); ctx.fill(); ctx.globalAlpha = 1;
+  }
+
+  // ---- the shared reading line ---------------------------------------------------
+  function lineText(p) {
+    if (p < 1) return `Reading your library: ${fmt(p * TOTAL)} of ${fmt(TOTAL)} items`;
+    return "Reading albums…";
+  }
+
+  const mocks = {};
+
+  // 1 Cloud rain
+  mocks.rain = (el) => {
+    const c = el.querySelector("canvas"); let spawned = 0, arrived = [], parts = [];
+    return { reset() { spawned = 0; arrived = []; parts = []; }, draw(p, now) {
+      const { ctx, w, h } = fit(c);
+      const s = 17, g = 5, cols = Math.floor((w - 48) / (s + g)), rows = 5, N = cols * rows;
+      const left = (w - cols * (s + g) + g) / 2, top = h - rows * (s + g) - 14;
+      const cx = w / 2, cy = 34;
+      const slot = (i) => [left + (i % cols) * (s + g), top + Math.floor(i / cols) * (s + g)];
+      const target = Math.floor(p * N);
+      let budget = 3;
+      while (spawned < target) {
+        if (budget-- > 0) parts.push({ i: spawned, born: now, jx: (rnd(spawned, 3) - .5) * 60 });
+        else arrived[spawned] = true;
+        spawned++;
+      }
+      for (let i = 0; i < N; i++) {
+        const [x, y] = slot(i);
+        if (arrived[i]) photo(ctx, x, y, s, s, i);
+        else { ctx.strokeStyle = "rgba(255,255,255,.07)"; rr(ctx, x + .5, y + .5, s - 1, s - 1, 4); ctx.stroke(); }
+      }
+      parts = parts.filter((q) => {
+        const f = clamp((now - q.born) / 650, 0, 1);
+        if (f >= 1) { arrived[q.i] = true; return false; }
+        const [tx, ty] = slot(q.i);
+        const x = cx + q.jx + (tx - cx - q.jx) * easeOut(f), y = cy + 18 + (ty - cy - 18) * (f * f);
+        const sz = s * (.5 + .5 * f);
+        photo(ctx, x, y, sz, sz, q.i, 4, .4 + .6 * f);
+        return true;
+      });
+      // cloud
+      const breathe = p < 1 ? 1 + Math.sin(now / 380) * .03 : 1;
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(breathe, breathe);
+      ctx.beginPath(); ctx.arc(-22, 6, 16, 0, Math.PI * 2); ctx.arc(0, -4, 22, 0, Math.PI * 2); ctx.arc(24, 6, 15, 0, Math.PI * 2); ctx.rect(-22, 6, 46, 15);
+      ctx.fillStyle = "rgba(139,147,255,.2)"; ctx.fill();
+      ctx.shadowColor = "rgba(192,132,252,.8)"; ctx.shadowBlur = p < 1 ? 24 : 8; ctx.fill(); ctx.restore();
+    } };
+  };
+
+  // 2 Years rising
+  mocks.hist = (el) => {
+    const bars = el.querySelector(".bars"), now$ = el.querySelector(".now");
+    const order = [...YEARS].reverse(); // oldest left
+    bars.innerHTML = order.map((y) => `<div class="bar" data-y="${y}"><span class="n"></span><div class="col"></div><span class="y">${y}</span></div>`).join("");
+    const els = [...bars.children];
+    const max = Math.max(...YCOUNT);
+    return { reset() {}, draw(p) {
+      let left = p * TOTAL, cur = null;
+      const read = YCOUNT.map((n, k) => { const r = clamp(left, 0, n); left -= n; if (r > 0 && r < n && cur === null) cur = k; return r; });
+      YEARS.forEach((y, k) => {
+        const b = els[order.indexOf(y)], col = b.firstElementChild.nextElementSibling;
+        col.style.height = `${Math.max(3, read[k] / max * 100)}%`;
+        col.classList.toggle("empty", read[k] === 0);
+        b.classList.toggle("cur", k === cur);
+        b.firstElementChild.textContent = read[k] > 0 ? fmt(read[k]) : "";
+      });
+      now$.innerHTML = p < 1 && cur !== null ? `Reading <b>${YEARS[cur]}</b>` : p >= 1 ? "All 13 years read" : "";
+    } };
+  };
+
+  // 3 Mosaic wave
+  mocks.mosaic = (el) => {
+    const c = el.querySelector("canvas"), pct = el.querySelector(".pct");
+    return { reset() {}, draw(p, now) {
+      const { ctx, w, h } = fit(c);
+      const s = 18, g = 5, cols = Math.floor((w - 40) / (s + g)), rows = Math.floor((h - 18) / (s + g));
+      const left = (w - cols * (s + g) + g) / 2;
+      for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+        const i = r * cols + k;
+        const thr = (k + r * 1.6) / (cols + rows * 1.6) + rnd(i, 1) * .05;
+        const a = clamp((p * 1.08 - thr) / .07, 0, 1);
+        const x = left + k * (s + g), y = 4 + r * (s + g);
+        if (a === 0) { ctx.fillStyle = "rgba(255,255,255,.035)"; rr(ctx, x, y, s, s, 4); ctx.fill(); continue; }
+        const sc = .55 + .45 * easeBack(a), d = s * (1 - sc) / 2;
+        photo(ctx, x + d, y + d, s * sc, s * sc, i, 4, a);
+        if (a < 1) { ctx.globalAlpha = (1 - a) * .7; ctx.fillStyle = "#fff"; rr(ctx, x + d, y + d, s * sc, s * sc, 4); ctx.fill(); ctx.globalAlpha = 1; }
+      }
+      pct.textContent = `${Math.floor(p * 100)}%`;
+    } };
+  };
+
+  // 4 Orbit
+  mocks.orbit = (el) => {
+    const c = el.querySelector("canvas"); let parts = [], last = 0, pulse = -1e9;
+    const rings = [{ rx: 78, c: "#8b93ff", sp: .35 }, { rx: 122, c: "#c084fc", sp: -.25 }, { rx: 166, c: "#f472b6", sp: .18 }];
+    return { reset() { parts = []; }, draw(p, now) {
+      const { ctx, w, h } = fit(c);
+      const cx = w / 2, cy = h / 2 - 22, t = now / 1000;
+      rings.forEach((R) => { ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.beginPath(); ctx.ellipse(cx, cy, R.rx, R.rx * .36, 0, 0, Math.PI * 2); ctx.stroke(); });
+      rings.forEach((R, ri) => { for (let k = 0; k < 9; k++) {
+        const a = t * R.sp + k / 9 * Math.PI * 2 + ri;
+        const x = cx + Math.cos(a) * R.rx, y = cy + Math.sin(a) * R.rx * .36, z = (Math.sin(a) + 1) / 2;
+        ctx.globalAlpha = .35 + .65 * z; ctx.fillStyle = R.c; ctx.beginPath(); ctx.arc(x, y, 2 + 2.2 * z, 0, Math.PI * 2); ctx.fill();
+      } });
+      ctx.globalAlpha = 1;
+      if (p < 1 && now - last > 110) { last = now; const ri = Math.floor(rnd(now, 2) * 3); parts.push({ ri, a0: rnd(now, 5) * Math.PI * 2, born: now }); }
+      parts = parts.filter((q) => {
+        const f = (now - q.born) / 900; if (f >= 1) { pulse = now; return false; }
+        const R = rings[q.ri], a = q.a0 + f * 2.4, k = 1 - easeOut(f);
+        ctx.fillStyle = R.c; ctx.shadowColor = R.c; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * R.rx * k, cy + Math.sin(a) * R.rx * .36 * k, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+        return true;
+      });
+      const pf = clamp((now - pulse) / 500, 0, 1);
+      if (pf < 1) { ctx.strokeStyle = `rgba(192,132,252,${.6 * (1 - pf)})`; ctx.lineWidth = 2; rr(ctx, cx - 24 - pf * 14, cy - 24 - pf * 14, 48 + pf * 28, 48 + pf * 28, 14 + pf * 6); ctx.stroke(); ctx.lineWidth = 1; }
+      const g = ctx.createLinearGradient(cx - 24, cy - 24, cx + 24, cy + 24); g.addColorStop(0, "#818cf8"); g.addColorStop(1, "#f472b6");
+      ctx.fillStyle = g; ctx.shadowColor = "rgba(192,132,252,.7)"; ctx.shadowBlur = 24; rr(ctx, cx - 24, cy - 24, 48, 48, 14); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cx - 7, cy + 2, 7, 0, Math.PI * 2); ctx.arc(cx + 2, cy - 3, 9, 0, Math.PI * 2); ctx.arc(cx + 10, cy + 3, 6, 0, Math.PI * 2); ctx.rect(cx - 7, cy + 2, 17, 7); ctx.fill();
+      ctx.strokeStyle = "#6d5bd0"; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(cx + 1, cy - 4); ctx.lineTo(cx + 1, cy + 6); ctx.moveTo(cx - 3, cy + 2); ctx.lineTo(cx + 1, cy + 6); ctx.lineTo(cx + 5, cy + 2); ctx.stroke(); ctx.lineWidth = 1;
+      ctx.fillStyle = "#f3f4ff"; ctx.font = "800 20px 'Plus Jakarta Sans', system-ui"; ctx.textAlign = "center";
+      ctx.fillText(fmt(p * TOTAL), cx, cy + 92);
+      ctx.fillStyle = "#9599c4"; ctx.font = "500 12px 'Plus Jakarta Sans', system-ui"; ctx.fillText(p < 1 ? "items read" : "everything read", cx, cy + 110);
+    } };
+  };
+
+  // 5 Contact sheet scan
+  mocks.scan = (el) => {
+    const c = el.querySelector("canvas");
+    const kind = (i) => { const r = rnd(i, 4); return r < .12 ? "Video" : r < .26 ? "Live" : r < .31 ? "Panorama" : null; };
+    const width = (i) => (kind(i) === "Panorama" ? 2.1 : rnd(i, 6) < .3 ? .75 : rnd(i, 6) < .5 ? 1.33 : 1) * 70;
+    return { reset() {}, draw(p, now) {
+      const { ctx, w, h } = fit(c);
+      const th = 70, y = 28, bx = w * .6, off = p * 1400;
+      let x = 24 - off, i = 0;
+      while (x < w + 10) {
+        const tw = width(i);
+        if (x + tw > -10) {
+          ctx.fillStyle = "rgba(255,255,255,.07)"; rr(ctx, x, y, tw, th, 8); ctx.fill();
+          ctx.save(); ctx.beginPath(); ctx.rect(0, 0, bx, h); ctx.clip();
+          photo(ctx, x, y, tw, th, i, 8);
+          const k = kind(i);
+          if (k && x + tw < bx) {
+            ctx.font = "600 11px 'Plus Jakarta Sans', system-ui"; const lw = ctx.measureText(k).width + 14;
+            ctx.fillStyle = "rgba(10,12,29,.7)"; rr(ctx, x + 6, y + th - 22, lw, 17, 6); ctx.fill();
+            ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText(k, x + 13, y + th - 10);
+          }
+          ctx.restore();
+        }
+        x += tw + 8; i++;
+      }
+      const gl = ctx.createLinearGradient(bx - 40, 0, bx, 0); gl.addColorStop(0, "rgba(192,132,252,0)"); gl.addColorStop(1, "rgba(192,132,252,.25)");
+      ctx.fillStyle = gl; ctx.fillRect(bx - 40, y - 12, 40, th + 24);
+      ctx.fillStyle = "#e9d5ff"; ctx.shadowColor = "#c084fc"; ctx.shadowBlur = 14; ctx.fillRect(bx - 1, y - 14, 2, th + 28); ctx.shadowBlur = 0;
+      ctx.textAlign = "left";
+      const by = y + th + 46;
+      KINDS.forEach((K, k) => {
+        const X = 24 + k * ((w - 48) / 4);
+        ctx.fillStyle = K.c; rr(ctx, X, by - 9, 8, 8, 2); ctx.fill();
+        ctx.fillStyle = "#9599c4"; ctx.font = "500 12px 'Plus Jakarta Sans', system-ui"; ctx.fillText(K.name, X + 14, by - 1);
+        ctx.fillStyle = "#f3f4ff"; ctx.font = "800 18px 'Plus Jakarta Sans', system-ui"; ctx.fillText(fmt(p * TOTAL * K.share), X, by + 24);
+      });
+    } };
+  };
+
+  // 6 Sorting ring
+  mocks.ring = (el) => {
+    const NS = "http://www.w3.org/2000/svg", segs = el.querySelector(".segs"), leg = el.querySelector(".legend");
+    const n = el.querySelector(".center-n"), C = 2 * Math.PI * 74;
+    const arcs = KINDS.map((K) => { const a = document.createElementNS(NS, "circle"); Object.entries({ cx: 100, cy: 100, r: 74, fill: "none", stroke: K.c, "stroke-width": 14, "stroke-linecap": "butt" }).forEach(([k, v]) => a.setAttribute(k, v)); segs.appendChild(a); return a; });
+    leg.innerHTML = KINDS.map((K) => `<div><i style="background:${K.c}"></i>${K.name}<b>0</b></div>`).join("");
+    const vals = [...leg.querySelectorAll("b")];
+    return { reset() {}, draw(p) {
+      let at = 0;
+      KINDS.forEach((K, k) => {
+        const len = K.share * p * C, gap = len > 4 ? 3 : 0;
+        arcs[k].setAttribute("stroke-dasharray", `${Math.max(0, len - gap)} ${C}`);
+        arcs[k].setAttribute("stroke-dashoffset", `${-at}`);
+        at += len; vals[k].textContent = fmt(p * TOTAL * K.share);
+      });
+      n.textContent = fmt(p * TOTAL);
+    } };
+  };
+
+  // 7 Quiet counter
+  mocks.quiet = (el) => {
+    const roll = el.querySelector(".roll"), bar = el.querySelector(".fillbar"), l = el.querySelector(".left"), r = el.querySelector(".right");
+    let shown = "";
+    return { reset() {}, draw(p) {
+      const v = fmt(p * TOTAL);
+      if (v !== shown) { shown = v; roll.textContent = v; roll.classList.remove("tick"); void roll.offsetWidth; roll.classList.add("tick"); }
+      bar.style.width = `${p * 100}%`;
+      l.textContent = `${Math.floor(p * 100)}% of ${fmt(TOTAL)}`;
+      const secs = Math.round((1 - p) * 95);
+      r.textContent = p >= 1 ? "Reading albums" : secs > 60 ? "About 2 minutes left" : secs > 5 ? "About a minute left" : "Almost done";
+    } };
+  };
+
+  // 8 Year stacks
+  mocks.stacks = (el) => {
+    const c = el.querySelector("canvas"); const ys = YEARS.slice(0, 6); const sh = YW.slice(0, 6); const ss = sh.reduce((a, b) => a + b, 0);
+    let cards = [], landed = ys.map(() => []), last = 0;
+    return { reset() { cards = []; landed = ys.map(() => []); }, draw(p, now) {
+      const { ctx, w, h } = fit(c);
+      const colW = (w - 48) / 6, base = h - 34, cw = 46, chh = 34;
+      if (p < 1 && now - last > 140) {
+        last = now; let r = rnd(now, 8) * ss, k = 0; while (r > sh[k]) { r -= sh[k]; k++; }
+        cards.push({ k, born: now, x0: rnd(now, 11) * w, rot: (rnd(now, 12) - .5) * .3, id: now });
+      }
+      cards = cards.filter((q) => {
+        const f = (now - q.born) / 700, tx = 24 + colW * q.k + colW / 2 - cw / 2, ty = base - chh - Math.min(landed[q.k].length, 9) * 4;
+        if (f >= 1) { landed[q.k].push(q); return false; }
+        const e = easeOut(f), x = q.x0 + (tx - q.x0) * e, y = -40 + (ty + 40) * (f * (2 - f)) - Math.sin(f * Math.PI) * 30;
+        ctx.save(); ctx.translate(x + cw / 2, y + chh / 2); ctx.rotate(q.rot * (1 + (1 - f) * 3)); photo(ctx, -cw / 2, -chh / 2, cw, chh, q.id, 5); ctx.restore();
+        return true;
+      });
+      ys.forEach((Y, k) => {
+        const x = 24 + colW * k + colW / 2;
+        const pile = landed[k].slice(-9);
+        pile.forEach((q, j) => { ctx.save(); ctx.translate(x, base - chh / 2 - j * 4); ctx.rotate(q.rot); ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = 6; photo(ctx, -cw / 2, -chh / 2, cw, chh, q.id, 5); ctx.restore(); });
+        ctx.textAlign = "center"; ctx.fillStyle = "#c5c8ea"; ctx.font = "700 12px 'Plus Jakarta Sans', system-ui"; ctx.fillText(Y, x, base + 18);
+        ctx.fillStyle = "#9599c4"; ctx.font = "500 11px 'Plus Jakarta Sans', system-ui";
+        ctx.fillText(fmt(p * TOTAL * sh[k] / YSUM), x, base + 32);
+      });
+    } };
+  };
+
+  const items = [...document.querySelectorAll("[data-mock]")].map((el) => ({ el, txt: el.querySelector(".txt"), dot: el.querySelector(".dot"), m: mocks[el.dataset.mock](el) }));
+  let start = performance.now(), lastCycle = -1;
+  document.getElementById("replay").onclick = () => { start = performance.now(); lastCycle = -1; };
+
+  function frame(now) {
+    const el = now - start, cycle = Math.floor(el / CYCLE), t = el % CYCLE;
+    const p = reduce ? .42 : clamp(t / RUN, 0, 1);
+    if (cycle !== lastCycle) { lastCycle = cycle; items.forEach((it) => it.m.reset()); }
+    for (const it of items) {
+      it.txt.textContent = lineText(p);
+      it.m.draw(p, now);
+    }
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

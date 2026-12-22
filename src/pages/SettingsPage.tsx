@@ -6,7 +6,8 @@ import { call } from "../lib/engine";
 import { bytes, maskId, relative } from "../lib/format";
 import { openFolder, pickFolder } from "../lib/native";
 import { THEMES, withThemeTransition } from "../lib/themes";
-import type { Layout, ModePref, Settings, ThemeId } from "../lib/types";
+import type { Layout, ModePref, ReadingStyle, Settings, ThemeId } from "../lib/types";
+import { READING_STYLES, ReadingPreview } from "../features/reading/ReadingShow";
 import { useApp } from "../store/app";
 import { updates, useUpdates } from "../store/updates";
 import { isTauri } from "../lib/engine";
@@ -72,6 +73,7 @@ export function SettingsPage({ section }: { section?: string }) {
                 <Switch label="Reduce motion" checked={s.motion === "reduced"} onChange={(v) => void set({ motion: v ? "reduced" : "full" })} />
               </Row>
               {THEMES.find((t) => t.id === s.theme)?.note && <p className="motion-note">{THEMES.find((t) => t.id === s.theme)!.note}</p>}
+              <ReadingPicker value={s.readingAnimation ?? "years"} onPick={(readingAnimation) => void set({ readingAnimation })} />
             </Card>
 
             <Card id="downloads" title="Downloads">
@@ -175,6 +177,28 @@ function layoutHint(l: Layout) {
     album: "Photos\\Albums\\Goa trip\\IMG_1234.HEIC",
     flat: "Photos\\IMG_1234.HEIC",
   }[l];
+}
+
+function ReadingPicker({ value, onPick }: { value: ReadingStyle; onPick: (v: ReadingStyle) => void }) {
+  return (
+    <div className="rd-preview">
+      <div className="set-row" style={{ borderBottom: 0, paddingBottom: 4 }}>
+        <div className="grow">
+          <div className="t">While Astryx reads your library</div>
+          <div className="d">Shown on the Overview while your library is read. The preview runs on made-up numbers.</div>
+        </div>
+      </div>
+      <div className="rd-picker" role="radiogroup" aria-label="While Astryx reads your library">
+        {READING_STYLES.map((o) => (
+          <button key={o.id} type="button" role="radio" aria-checked={o.id === value} className="rd-pick" onClick={() => onPick(o.id)}>
+            <div className="t">{o.name}</div>
+            <div className="d">{o.blurb}</div>
+          </button>
+        ))}
+      </div>
+      <ReadingPreview style={value} />
+    </div>
+  );
 }
 
 function Card({ id, title, children }: { id: string; title: string; children: ReactNode }) {

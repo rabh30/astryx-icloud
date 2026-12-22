@@ -34,6 +34,8 @@ from .base import (
 
 DEMO_2FA_CODE = "123456"
 LINK_LIFETIME = float(os.environ.get("ASTRYX_DEMO_LINK_LIFETIME", "900"))
+# Seconds per page of 200 items while listing; raise it to watch the reading animation.
+PAGE_DELAY = float(os.environ.get("ASTRYX_DEMO_PAGE_DELAY", "0.05"))
 
 USER_ALBUMS = [
     "Ananya & Rohit Wedding", "Ladakh Road Trip", "Goa 2025", "Family", "Diwali 2026",
@@ -219,7 +221,7 @@ class DemoBackend(Backend):
     def iter_library(self) -> Iterator[Asset]:
         for n, asset in enumerate(self._visible()):
             if n % 200 == 0:
-                time.sleep(0.05)  # a page request
+                time.sleep(PAGE_DELAY)  # a page request
             yield self._issue(asset)
 
     def list_albums(self) -> list[Album]:

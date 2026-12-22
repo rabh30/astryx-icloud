@@ -14,6 +14,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "theme": "glass",
     "mode": "system",  # light | dark | system
     "motion": "full",  # full | reduced
+    # What the Overview shows while the library is being read
+    "readingAnimation": "years",  # years | ring | rain | mosaic | orbit | scan | quiet | stacks | off
     # Downloads
     "destination": "",
     "concurrency": 6,
