@@ -340,3 +340,9 @@
 .update-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .update-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 [data-theme="swiss"] .update-chip, [data-theme="swiss"] .update-bar { border-radius: 0; }
+
+/* Delete confirmation */
+.del-kept { margin: 4px 0 0; padding-left: 18px; }
+.del-kept li { margin: 2px 0; }
+.btn-delete { background: var(--bad); color: #fff; }
+.btn-delete:hover:not(:disabled) { filter: brightness(1.08); }

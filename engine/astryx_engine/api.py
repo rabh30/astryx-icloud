@@ -16,6 +16,7 @@ from .downloader import JobManager
 from .events import EventBus
 from .library import LibraryIndex, ThumbCache
 from .media import MediaCache
+from .remove import Remover
 from .planner import Planner
 from .system import disk_info
 
@@ -44,6 +45,7 @@ class Engine:
         self.thumbs = ThumbCache(paths.thumbs, self.db, getter, self.bus, self.index)
         self.media = MediaCache(paths.media, self.db, getter, self.bus)
         self.planner = Planner(self.db, self.index, getter)
+        self.remover = Remover(self.db, self.planner, getter, self.bus)
         self.jobs = JobManager(self.db, self.settings, self.bus, self.index, self.planner, getter)
         self.methods = {
             "app.hello": self.hello,
@@ -65,6 +67,8 @@ class Engine:
             "drive.list": self.drive_list,
             "extras.summary": self.extras_summary,
             "plan.preview": self.plan_preview,
+            "photos.deletePreview": self.delete_preview,
+            "photos.delete": self.delete_start,
             "jobs.start": self.jobs_start,
             "jobs.list": lambda: self.jobs.list(),
             "jobs.get": lambda id: self.jobs.snapshot(id),
@@ -184,6 +188,13 @@ class Engine:
     def _need_auth(self) -> None:
         if not self.signed_in:
             raise BackendError("signed_out", "Sign in to your Apple ID first.")
+
+    def delete_preview(self, selection: dict[str, Any], freeUp: bool = False) -> dict[str, Any]:  # noqa: N803
+        return self.remover.preview(selection, freeUp)
+
+    def delete_start(self, selection: dict[str, Any], freeUp: bool = False) -> dict[str, Any]:  # noqa: N803
+        self._need_auth()
+        return self.remover.start(selection, freeUp)
 
     def library_sync(self, mode: str = "full") -> dict[str, Any]:
         self._need_auth()

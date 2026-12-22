@@ -613,6 +613,55 @@ class ICloudBackend(Backend):
                 raise self._translate(err) from err
         return out
 
+    def delete_assets(self, ids: list[str]) -> list[str]:
+        """Move items to Recently Deleted (sets isDeleted, as Photos on iPhone does); 100 per request.
+
+        Each record is read first so the change carries its current change tag; iCloud refuses a
+        change made against a stale copy, which keeps this from overwriting newer edits."""
+        if not ids:
+            return []
+        if len(ids) > 100:
+            out: list[str] = []
+            for i in range(0, len(ids), 100):
+                out += self.delete_assets(ids[i:i + 100])
+            return out
+        photos = self._photos
+        try:
+            from pyicloud.services.photos.service import PHOTO_DESIRED_KEYS  # type: ignore
+            from pyicloud.common.cloudkit import CKModifyOperation, CKWriteRecord, CKZoneID  # type: ignore
+            from pyicloud.common.cloudkit.models import CKErrorItem, CKZoneIDReq  # type: ignore
+
+            library = photos._get_root_library()
+            client = getattr(library, "_client", None)
+            if client is None:
+                raise BackendError("unsupported", "This version of iCloud access can't delete. Update Astryx.")
+            zone = dict(library.zone_id)
+            with self._api_lock:
+                lookup = client.lookup(record_names=list(ids), zone_id=CKZoneIDReq(**zone),
+                                       desired_keys=PHOTO_DESIRED_KEYS)
+            ops = []
+            for rec in lookup.records:
+                if getattr(rec, "recordType", None) != "CPLAsset" or getattr(rec, "recordName", None) not in ids:
+                    continue
+                ops.append(CKModifyOperation(operationType="update", record=CKWriteRecord(
+                    recordName=rec.recordName, recordType=rec.recordType, recordChangeTag=rec.recordChangeTag,
+                    fields={"isDeleted": {"type": "INT64", "value": 1}}, zoneID=CKZoneID(**zone))))
+            if not ops:
+                return []
+            with self._api_lock:
+                resp = client.modify(operations=ops, zone_id=CKZoneIDReq(**zone), atomic=False)
+            gone: list[str] = []
+            for rec in resp.records:
+                name = getattr(rec, "recordName", None)
+                if isinstance(rec, CKErrorItem) or name not in ids:
+                    continue
+                gone.append(name)
+            return gone
+        except BackendError:
+            raise
+        except Exception as err:  # noqa: BLE001
+            raise self._translate(err) from err
+
     def _open_url(self, url: str, offset: int) -> Download:
         headers = {"Range": f"bytes={offset}-"} if offset else {}
         try:

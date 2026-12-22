@@ -266,6 +266,8 @@ export type EngineEvent =
   | { name: "media.ready"; data: { id: string; path: string; kind: string } }
   | { name: "media.progress"; data: { id: string; done: number; total: number } }
   | { name: "media.failed"; data: { id: string; message: string } }
+  | { name: "delete.progress"; data: { done: number; failed: number; total: number } }
+  | { name: "delete.done"; data: { deleted: number; failed: number; freeUp: boolean; bytes: number | null; error: string | null } }
   | { name: "job.progress"; data: JobSnapshot }
   | { name: "job.finished"; data: { id: string; status: string; failed?: number; title?: string } }
   | { name: "job.batchDone"; data: { id: string; batch: number; of: number } }

@@ -292,6 +292,15 @@ export function connectEngine() {
         st.setState({ libraryVersion: s.libraryVersion + 1 });
         void refreshStatus();
         break;
+      case "delete.done": {
+        const d = ev.data;
+        const n = (x: number) => `${x.toLocaleString("en-US")} ${x === 1 ? "item" : "items"}`;
+        if (d.deleted) s.toast(`Moved ${n(d.deleted)} to Recently Deleted. You can restore them on any device for 30 days.`, "good");
+        if (d.failed) s.toast(d.error ?? `${n(d.failed)} couldn't be deleted. Try again in a minute.`, "bad");
+        void s.refreshSummary();
+        void s.refreshAlbums();
+        break;
+      }
       case "assets.status":
         applyStatusChanges(ev.data.changes);
         break;

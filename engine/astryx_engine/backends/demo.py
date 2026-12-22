@@ -257,6 +257,23 @@ class DemoBackend(Backend):
         for aid in self._membership.get(album_id, []):
             yield self._issue(self._by_id[aid])
 
+    def delete_assets(self, ids: list[str]) -> list[str]:
+        self._build()
+        time.sleep(PAGE_DELAY)  # one request per 100, like iCloud
+        gone = []
+        for aid in ids:
+            asset = self._by_id.get(aid)
+            if asset is None or asset.deleted:
+                continue
+            asset.deleted = True
+            for members in self._membership.values():
+                if aid in members:
+                    members.remove(aid)
+            self._membership["smart-Recently Deleted"].append(aid)
+            gone.append(aid)
+        self.deleted_calls = getattr(self, "deleted_calls", 0) + 1
+        return gone
+
     def refresh_assets(self, ids: list[str], thorough: bool = True) -> dict[str, Asset]:
         self._build()
         self.lookups += 1

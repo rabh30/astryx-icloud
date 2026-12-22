@@ -157,6 +157,10 @@ class Backend(ABC):
         """Fresh records (with new download links) for these asset ids. With thorough=False only the
         quick bulk route is used (previews); downloads may also try slower item-by-item lookups."""
 
+    def delete_assets(self, ids: list[str]) -> list[str]:
+        """Move these items to Recently Deleted in iCloud; returns the ids that went."""
+        raise BackendError("unsupported", "Deleting isn't available here.")
+
     @abstractmethod
     def open_resource(self, asset_id: str, resource: Resource, offset: int = 0) -> Download: ...
 

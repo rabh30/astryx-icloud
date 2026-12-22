@@ -561,3 +561,52 @@ def test_signing_out_empties_the_viewer_cache(synced):
     r = _open_media(synced, _first(synced, "photo"))
     synced.auth_sign_out(forget=True)
     assert not Path(r["path"]).exists()
+
+
+def _wait_delete(engine, timeout=30):
+    wait_for(lambda: not engine.remover.running, timeout)
+
+
+def test_delete_moves_items_to_recently_deleted(synced):
+    ids = [r["id"] for r in synced.db.query(
+        "SELECT id FROM assets WHERE hidden=0 AND deleted=0 ORDER BY created LIMIT 3")]
+    before = synced.index.summary()["deleted"]["count"]
+    res = synced.delete_start({"photos": {"assets": ids}}, freeUp=False)
+    assert res["count"] == 3
+    _wait_delete(synced)
+    assert synced.db.scalar(f"SELECT COUNT(*) FROM assets WHERE deleted=1 AND id IN ('{ids[0]}','{ids[1]}','{ids[2]}')") == 3
+    assert synced.index.summary()["deleted"]["count"] == before + 3
+    # Already in Recently Deleted: never deleted again (Astryx doesn't erase for good).
+    again = synced.delete_preview({"photos": {"assets": ids}}, freeUp=False)
+    assert again["count"] == 0 and again["alreadyDeleted"] == 3
+    # A full re-read keeps them deleted, the way iCloud would report them.
+    assert all(synced._backend._by_id[i].deleted for i in ids)
+
+
+def test_free_up_only_takes_what_is_safely_on_this_pc(synced, tmp_path):
+    rows = synced.db.query("SELECT id, subtype FROM assets WHERE kind='photo' AND hidden=0 AND deleted=0 "
+                           "AND subtype='' ORDER BY created LIMIT 4")
+    saved, changed, missing, never = [r["id"] for r in rows]
+    job = run_job(synced, {"photos": {"assets": [saved, changed, missing]}}, tmp_path / "out")
+    wait_job(synced, job)
+    path_of = lambda aid: Path(synced.db.scalar(  # noqa: E731
+        "SELECT path FROM ledger WHERE ref=? AND variant='original'", (aid,)))
+    path_of(changed).write_bytes(b"not the photo any more")
+    path_of(missing).unlink()
+    sel = {"photos": {"assets": [saved, changed, missing, never]}}
+    check = synced.delete_preview(sel, freeUp=True)
+    assert (check["count"], check["changed"], check["notOnPc"]) == (1, 2, 1) or \
+        (check["count"], check["changed"] + check["notOnPc"]) == (1, 3)
+    synced.delete_start(sel, freeUp=True)
+    _wait_delete(synced)
+    gone = {r["id"] for r in synced.db.query("SELECT id FROM assets WHERE deleted=1")}
+    assert saved in gone and not {changed, missing, never} & gone
+
+
+def test_free_up_keeps_a_live_photo_whose_video_was_not_saved(synced, tmp_path):
+    aid = synced.db.scalar("SELECT id FROM assets WHERE subtype='live' AND hidden=0 AND deleted=0 LIMIT 1")
+    job = synced.jobs_start({"photos": {"assets": [aid]}}, dict(OPTS, livePhotos=False, batch={"mode": "one"}),
+                            str(tmp_path / "out"), "x")
+    wait_job(synced, job["id"])
+    check = synced.delete_preview({"photos": {"assets": [aid]}}, freeUp=True)
+    assert check["count"] == 0 and check["liveMissing"] == 1

@@ -1,4 +1,6 @@
-import { ArrowDownToLine, X } from "lucide-react";
+import { ArrowDownToLine, HardDriveDownload, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { DeleteDialog, type DeleteKind } from "../../features/library/DeleteDialog";
 import { AnimatePresence, motion } from "motion/react";
 import { batchFromSettings, usePlan } from "../../features/review/plan";
 import { bytes, num } from "../../lib/format";
@@ -15,8 +17,12 @@ export function SelectionBar() {
   const empty = selectionIsEmpty(sel);
   const { plan } = usePlan(sel, settings, settings ? { ...batchFromSettings(settings), mode: "one" } : null, "", false);
   const show = !empty && !reviewOpen;
+  const [del, setDel] = useState<DeleteKind | null>(null);
+  // Deleting is for photos and videos; hide it when only Drive files or contacts etc. are picked.
+  const hasPhotos = sel.all || sel.fresh || sel.years.size > 0 || sel.months.size > 0 || sel.albums.size > 0 || sel.assets.size > 0 || sel.hidden;
 
   return (
+    <>
     <div className="selbar-wrap">
       <AnimatePresence>
         {show && (
@@ -28,11 +34,22 @@ export function SelectionBar() {
               <div className="sel-meta num">{plan ? `${bytes(plan.bytes)}${plan.files !== plan.units ? `, ${num(plan.files)} files` : ""}` : "Adding up…"}</div>
             </div>
             <button className="btn btn-quiet" onClick={clearSel}><X aria-hidden /> Clear</button>
+            {hasPhotos && <>
+              <button className="btn btn-quiet" onClick={() => setDel("freeUp")} title="Remove from iCloud only what is safely on this PC">
+                <HardDriveDownload aria-hidden /> Free up space
+              </button>
+              <button className="btn btn-quiet btn-danger" onClick={() => setDel("delete")} title="Move to Recently Deleted in iCloud">
+                <Trash2 aria-hidden /> Delete
+              </button>
+            </>}
             <button className="btn btn-primary" onClick={() => setReview(true)}><ArrowDownToLine aria-hidden /> Review download</button>
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+    {/* Outside the bar's wrapper, which lets clicks through to the grid. */}
+    <DeleteDialog kind={del} onClose={() => setDel(null)} />
+    </>
   );
 }
 
