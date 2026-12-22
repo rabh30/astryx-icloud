@@ -346,3 +346,56 @@ def test_sign_in_keeps_trusted_sessions_and_drops_others(tmp_path, monkeypatch):
     with pytest.raises(Exception):
         backend.sign_in("tester@example.com", "not-a-real-password")
     assert seen["files"] == ["trustedexamplecom.cookiejar", "trustedexamplecom.session"]
+
+
+def test_first_sign_in_start_refused_with_900007_is_sent_once_more(tmp_path, monkeypatch):
+    """Apple refuses some accounts' first /signin/init with 400 and -900007 and takes one sent
+    straight after with a new key and the refusal's scnt, as icloud.com does. Simulated: no network."""
+    import json as _json
+
+    import pyicloud.base as pb
+    import requests
+
+    from astryx_engine.backends.icloud import _service
+
+    sent = []
+
+    def fake_post(self, url, json=None, headers=None, **_):
+        sent.append({"url": url, "a": json["a"], "scnt": (headers or {}).get("scnt")})
+        resp = requests.Response()
+        resp.status_code = 200
+        resp._content = _json.dumps({"salt": "c2FsdA==", "b": "Yg==", "c": "c", "iteration": 1,
+                                     "protocol": "s2k"}).encode()
+        resp.headers["Content-Type"] = "application/json"
+        return resp
+
+    def refuse_first(self, srp_password):
+        self.session.data["scnt"] = "scnt-from-refusal"
+        raise _apple_error(400, {"serviceErrors": [{"code": "-900007"}]})
+
+    monkeypatch.setattr(pb.PyiCloudService, "_srp_begin", refuse_first)
+    api = _service()("tester@example.com", password="pw", cookie_directory=str(tmp_path), authenticate=False)
+    monkeypatch.setattr(type(api.session), "post", fake_post)
+    api._srp_begin(pb.SrpPassword("pw"))
+    assert len(sent) == 1 and sent[0]["url"].endswith("/signin/init")
+    assert sent[0]["scnt"] == "scnt-from-refusal"
+
+
+def test_other_refusals_are_not_sent_again(tmp_path, monkeypatch):
+    import pyicloud.base as pb
+
+    from astryx_engine.backends.icloud import _service
+
+    monkeypatch.setattr(pb.PyiCloudService, "_srp_begin",
+                        lambda self, p: (_ for _ in ()).throw(_apple_error(400, {"serviceErrors": [{"code": "-20101"}]})))
+    api = _service()("tester@example.com", password="pw", cookie_directory=str(tmp_path), authenticate=False)
+    monkeypatch.setattr(type(api), "_srp_init", lambda *a: pytest.fail("must not retry"))
+    with pytest.raises(pb.PyiCloudFailedLoginException):
+        api._srp_begin(pb.SrpPassword("pw"))
+
+
+def test_900007_twice_says_so_not_wrong_id():
+    from astryx_engine.backends.icloud import _login_refused
+
+    problem = _login_refused(_apple_error(400, {"serviceErrors": [{"code": "-900007"}]}))
+    assert problem.code == "sign_in_failed" and "twice" in problem.message

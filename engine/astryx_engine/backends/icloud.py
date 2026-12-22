@@ -92,6 +92,59 @@ def _apple_reply(err: BaseException) -> tuple[int | None, list[str], list[str]]:
     return None, [], []
 
 
+FIRST_START_REFUSED = "-900007"
+_service_class: Any = None
+
+
+def _service() -> Any:
+    """pyicloud's service, plus the one retry icloud.com makes that pyicloud doesn't.
+
+    For some accounts Apple answers the first `/signin/init` with HTTP 400 and service error
+    -900007, then accepts one sent straight after with a new SRP key and the scnt from the
+    refusal. icloud.com's own sign-in does exactly that, and so do icloudpd (1.36.0, issue 1499)
+    and Skykeep; pyicloud stops at the first refusal. The session keeps the refusal's scnt (it
+    records headers before raising), so the second request carries it.
+    """
+    global _service_class
+    if _service_class is not None:
+        return _service_class
+    import pyicloud.base as pb
+
+    class AstryxService(pb.PyiCloudService):
+        def _srp_begin(self, srp_password):  # type: ignore[override]
+            try:
+                return super()._srp_begin(srp_password)
+            except pb.PyiCloudFailedLoginException as err:
+                status, codes, _ = _apple_reply(err)
+                if status != 400 or FIRST_START_REFUSED not in codes:
+                    raise
+                log.info("Apple refused the first sign-in start (HTTP 400, %s); sending it once more",
+                         FIRST_START_REFUSED)
+                return self._srp_init(srp_password)
+
+        def _srp_init(self, srp_password):
+            pb.srp.rfc5054_enable()
+            pb.srp.no_username_in_x()
+            try:
+                usr = pb.srp.User(self.account_name, srp_password, hash_alg=pb.srp.SHA256, ng_type=pb.srp.NG_2048)
+                uname, a_public = usr.start_authentication()
+                data = {"a": pb.b64_encode(a_public), pb.ACCOUNT_NAME: uname,
+                        "protocols": [p.value for p in pb.SrpProtocolType]}
+                response = self.session.post(f"{self._auth_endpoint}/signin/init", json=data,
+                                             headers=self._get_auth_headers())
+                response.raise_for_status()
+            except pb.PyiCloudConnectionException:
+                raise
+            except (pb.PyiCloudAPIResponseException, pb.HTTPError, pb.PyiCloudPasswordException) as error:
+                if pb._is_server_error(error):
+                    raise
+                raise pb.PyiCloudFailedLoginException("Failed to initiate srp authentication.", error) from error
+            return usr, uname, data, response
+
+    _service_class = AstryxService
+    return _service_class
+
+
 def _login_refused(err: BaseException) -> BackendError:
     """Turn a refused sign-in into what Apple actually said, not always "wrong password"."""
     status, codes, messages = _apple_reply(err)
@@ -115,6 +168,9 @@ def _login_refused(err: BaseException) -> BackendError:
         return BackendError("account_review", "Apple wants you to review your Apple Account first. Sign in at "
                                               "account.apple.com, finish any prompts there, then try again."
                                               f"{said}{ref}")
+    if FIRST_START_REFUSED in codes:
+        return BackendError("sign_in_failed", "Apple refused to start the sign-in twice in a row. Wait a minute, "
+                                              f"then try again.{ref}")
     if status == 400:
         return BackendError("bad_id", "Apple didn’t accept that Apple ID. Enter the full email address, or a "
                                       f"phone number starting with + and the country code.{said}{ref}")
@@ -173,10 +229,8 @@ class ICloudBackend(Backend):
         return BackendError("unexpected", str(err) or err.__class__.__name__)
 
     def _make(self, apple_id: str, password: str | None, authenticate: bool):
-        from pyicloud import PyiCloudService
-
-        return PyiCloudService(apple_id, password=password, cookie_directory=str(self._dir), with_family=False,
-                               refresh_interval=None, authenticate=authenticate)
+        return _service()(apple_id, password=password, cookie_directory=str(self._dir), with_family=False,
+                           refresh_interval=None, authenticate=authenticate)
 
     # ---- account -------------------------------------------------------
     def _saved_apple_id(self) -> str:
