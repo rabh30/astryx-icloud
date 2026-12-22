@@ -20,7 +20,7 @@ import { useApp } from "../../store/app";
 import { useAssetStatus } from "../../store/status";
 import { batchFromSettings, planOptions } from "../review/plan";
 import { prefetch, refreshLocal, useMedia, type MediaState } from "./useMedia";
-import { MuteButton, Left, Now, PlayButton, Scrubber, useVideo, type VideoCtl } from "./video";
+import { MuteButton, Left, Now, PlayButton, Scrubber, useVideo, VolumeBar, type VideoCtl } from "./video";
 
 export const VIEWER_STYLES: { id: ViewerStyle; name: string; blurb: string }[] = [
   { id: "classic", name: "Classic", blurb: "Like Photos on iPhone: black, see-through bars, a strip to jump around." },
@@ -156,6 +156,7 @@ export function MediaViewer({ index, item, count, itemAt, ensure, onIndex, onClo
     else if (k === "ArrowUp" && style === "sheet") { e.preventDefault(); setSheet(true); }
     else if (k === "ArrowDown" && style === "sheet") { e.preventDefault(); setSheet(false); }
     else if (k.toLowerCase() === "i" && !e.ctrlKey) setInfo((v) => !v);
+    else if (k.toLowerCase() === "m" && video && !e.ctrlKey) { e.preventDefault(); ctl.setMuted(!ctl.muted); }
     else if (k === "Tab") trapTab(e, root.current);
   };
   // Keys are heard window-wide while the viewer is open, wherever focus happens to be.
@@ -220,10 +221,10 @@ function kindOf(item: AssetItem) {
   return SUBTYPE[item.subtype] ?? "Photo";
 }
 function statusOf(v: View): { text: string; color: string } {
-  if (v.onPc) return { text: "On this PC", color: "#30D158" };
-  if (v.status === "downloading" || v.status === "queued") return { text: "Downloading", color: "#0A84FF" };
-  if (v.status === "failed") return { text: "Download failed", color: "#FF9F0A" };
-  return { text: "Not on this PC yet", color: "#8E8E93" };
+  if (v.onPc) return { text: "On this PC", color: "var(--good)" };
+  if (v.status === "downloading" || v.status === "queued") return { text: "Downloading", color: "var(--accent)" };
+  if (v.status === "failed") return { text: "Download failed", color: "var(--warn)" };
+  return { text: "Not on this PC yet", color: "var(--mv-ink-3)" };
 }
 const saveLabel = (v: View) => (v.onPc && v.media.local ? "Show in folder" : "Save to PC");
 const dims = (item: AssetItem) => (item.w && item.h ? `${item.w} × ${item.h}` : "Unknown");
@@ -355,17 +356,17 @@ function Classic({ v }: { v: View }) {
       </div>
       {v.video ? (
         <div className="mv-classic-video">
-          <PlayButton ctl={v.ctl} size={22} color="#fff" />
+          <PlayButton ctl={v.ctl} size={22} />
           <Scrubber ctl={v.ctl} src={v.media.src} variant="frames" />
-          <Now ctl={v.ctl} style={{ width: 44, textAlign: "right", color: "#d1d1d6", fontSize: 13 }} />
+          <Now ctl={v.ctl} style={{ width: 44, textAlign: "right", color: "var(--mv-ink-2)", fontSize: 13 }} />
           <MuteButton ctl={v.ctl} />
         </div>
       ) : <Strip v={v} />}
       {v.info && <InfoCard v={v} className="mv-info mv-info-classic" />}
       <div className="mv-bar mv-toolbar" style={{ bottom: 0, height: 52 }} data-edge="bottom">
-        <Btn label={saveLabel(v)} onClick={v.save} style={{ color: "#0A84FF" }}>{v.onPc && v.media.local ? <FolderOpen size={23} strokeWidth={1.9} /> : <Download size={24} strokeWidth={1.9} />}</Btn>
-        {v.item.fav ? <FavMark item={v.item} size={23} style={{ color: "#0A84FF" }} /> : <span className="mv-ib" aria-hidden />}
-        <Btn label="Info" onClick={() => v.setInfo((x) => !x)} expanded={v.info} style={{ color: "#0A84FF" }}><Info size={24} strokeWidth={1.9} /></Btn>
+        <Btn label={saveLabel(v)} onClick={v.save} style={{ color: "var(--mv-accent)" }}>{v.onPc && v.media.local ? <FolderOpen size={23} strokeWidth={1.9} /> : <Download size={24} strokeWidth={1.9} />}</Btn>
+        {v.item.fav ? <FavMark item={v.item} size={23} style={{ color: "var(--mv-accent)" }} /> : <span className="mv-ib" aria-hidden />}
+        <Btn label="Info" onClick={() => v.setInfo((x) => !x)} expanded={v.info} style={{ color: "var(--mv-accent)" }}><Info size={24} strokeWidth={1.9} /></Btn>
       </div>
       <Note v={v} style={{ top: 68 }} />
     </>
@@ -424,10 +425,10 @@ function Glass({ v }: { v: View }) {
       <Btn label="Next" onClick={() => v.go(1)} disabled={v.last} className="mv-ib mv-glass mv-side" style={{ right: 20 }}><ChevronRight size={20} strokeWidth={2.4} /></Btn>
       {v.video && (
         <div className="mv-glass mv-glass-bar">
-          <PlayButton ctl={v.ctl} size={18} color="#000" style={{ background: "rgba(255,255,255,.95)" }} />
+          <PlayButton ctl={v.ctl} size={18} color="var(--mv-fill-ink)" style={{ background: "var(--mv-fill)" }} />
           <Now ctl={v.ctl} style={{ width: 44, textAlign: "right" }} />
-          <Scrubber ctl={v.ctl} src={v.media.src} rail="rgba(255,255,255,.3)" fill="#fff" height={5} />
-          <Left ctl={v.ctl} style={{ width: 48, color: "rgba(255,255,255,.8)" }} />
+          <Scrubber ctl={v.ctl} src={v.media.src} rail="var(--mv-rail)" fill="var(--mv-ink)" height={5} />
+          <Left ctl={v.ctl} style={{ width: 48, color: "var(--mv-ink-2)" }} />
           <MuteButton ctl={v.ctl} />
         </div>
       )}
@@ -456,10 +457,10 @@ function Sheet({ v }: { v: View }) {
         </div>
         {v.video ? (
           <div className="mv-row">
-            <PlayButton ctl={v.ctl} size={15} color="#fff" style={{ width: 36, height: 36, background: "#3a3a3c" }} />
-            <Now ctl={v.ctl} style={{ width: 40, textAlign: "right", color: "#a1a1a8" }} />
-            <Scrubber ctl={v.ctl} src={v.media.src} rail="#48484a" fill="#fff" height={4} knob />
-            <Left ctl={v.ctl} style={{ width: 44, color: "#a1a1a8" }} />
+            <PlayButton ctl={v.ctl} size={15} style={{ width: 36, height: 36, background: "var(--mv-group)" }} />
+            <Now ctl={v.ctl} style={{ width: 40, textAlign: "right", color: "var(--mv-ink-2)" }} />
+            <Scrubber ctl={v.ctl} src={v.media.src} rail="var(--mv-rail)" fill="var(--mv-fill)" height={4} knob />
+            <Left ctl={v.ctl} style={{ width: 44, color: "var(--mv-ink-2)" }} />
             <MuteButton ctl={v.ctl} size={20} style={{ width: 36, height: 36 }} />
           </div>
         ) : (
@@ -484,19 +485,19 @@ function Inspector({ v }: { v: View }) {
       <div className="mv-insp-main">
         <div className="mv-insp-top">
           <button type="button" className="mv-txt" onClick={v.close}><ChevronLeft size={24} strokeWidth={2.2} />Library</button>
-          <div className="mv-time" style={{ fontSize: 13, color: "#a1a1a8" }}>{v.pos}</div>
+          <div className="mv-time" style={{ fontSize: 13, color: "var(--mv-ink-2)" }}>{v.pos}</div>
           <div style={{ display: "flex" }}>
-            <Btn label="Previous" onClick={() => v.go(-1)} disabled={v.first} style={{ color: "#0A84FF" }}><ChevronLeft size={22} strokeWidth={2.2} /></Btn>
-            <Btn label="Next" onClick={() => v.go(1)} disabled={v.last} style={{ color: "#0A84FF" }}><ChevronRight size={22} strokeWidth={2.2} /></Btn>
+            <Btn label="Previous" onClick={() => v.go(-1)} disabled={v.first} style={{ color: "var(--mv-accent)" }}><ChevronLeft size={22} strokeWidth={2.2} /></Btn>
+            <Btn label="Next" onClick={() => v.go(1)} disabled={v.last} style={{ color: "var(--mv-accent)" }}><ChevronRight size={22} strokeWidth={2.2} /></Btn>
           </div>
         </div>
         <div className="mv-area" style={{ top: 52, bottom: v.video ? 72 : 24, left: 24, right: 24 }}><Media v={v} radius={6} /></div>
         {v.video && (
           <div className="mv-insp-video">
-            <PlayButton ctl={v.ctl} size={22} color="#fff" />
-            <Now ctl={v.ctl} style={{ width: 40, textAlign: "right", color: "#a1a1a8" }} />
-            <Scrubber ctl={v.ctl} src={v.media.src} rail="#3a3a3c" fill="#0A84FF" height={4} knob />
-            <Left ctl={v.ctl} style={{ width: 44, color: "#a1a1a8" }} />
+            <PlayButton ctl={v.ctl} size={22} />
+            <Now ctl={v.ctl} style={{ width: 40, textAlign: "right", color: "var(--mv-ink-2)" }} />
+            <Scrubber ctl={v.ctl} src={v.media.src} rail="var(--mv-rail)" fill="var(--mv-fill)" height={4} knob />
+            <Left ctl={v.ctl} style={{ width: 44, color: "var(--mv-ink-2)" }} />
             <MuteButton ctl={v.ctl} size={20} />
           </div>
         )}
@@ -595,6 +596,7 @@ function Ambient({ v }: { v: View }) {
             : <button type="button" className="mv-white-pill" onClick={v.save}>{saveLabel(v)}</button>}
           <Btn label="Next" onClick={() => v.go(1)} disabled={v.last} style={{ width: 52, height: 52 }}><FastForward size={30} fill="currentColor" strokeWidth={0} /></Btn>
         </div>
+        {v.video && <VolumeBar ctl={v.ctl} />}
       </div>
       {v.info && <InfoCard v={v} className="mv-info mv-info-amb" />}
       <Note v={v} className="mv-note-frost" style={{ top: 26 }} />

@@ -4,11 +4,17 @@
  * (taken from a second, hidden copy of the video, so the one playing isn't disturbed). The Classic
  * style's bar is a strip of frames from the clip, as on iPhone.
  */
-import { Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { clock } from "../../lib/format";
 
-let mutedPref = false;
+// Sound settings carry over from one video to the next, and between sessions.
+let mutedPref = localStorage.getItem("astryx.viewer.muted") === "1";
+let volumePref = Math.min(1, Math.max(0, Number(localStorage.getItem("astryx.viewer.volume") ?? "1") || 0));
+function remember() {
+  localStorage.setItem("astryx.viewer.muted", mutedPref ? "1" : "0");
+  localStorage.setItem("astryx.viewer.volume", String(volumePref));
+}
 
 export interface VideoCtl {
   attach: (el: HTMLVideoElement | null) => void;
@@ -16,10 +22,13 @@ export interface VideoCtl {
   time: number;
   duration: number;
   muted: boolean;
+  /** 0 to 1, kept even while muted. */
+  volume: number;
   toggle: () => void;
   seek: (t: number) => void;
   skip: (d: number) => void;
   setMuted: (m: boolean) => void;
+  setVolume: (v: number) => void;
 }
 
 export function useVideo(src: string | undefined, knownDuration: number): VideoCtl {
@@ -28,6 +37,7 @@ export function useVideo(src: string | undefined, knownDuration: number): VideoC
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(knownDuration);
   const [muted, setMutedState] = useState(mutedPref);
+  const [volume, setVolumeState] = useState(volumePref);
 
   useEffect(() => {
     setTime(0);
@@ -38,6 +48,7 @@ export function useVideo(src: string | undefined, knownDuration: number): VideoC
   useEffect(() => {
     if (!el) return;
     el.muted = mutedPref;
+    el.volume = volumePref;
     let raf = 0;
     const tick = () => {
       setTime(el.currentTime);
@@ -47,7 +58,7 @@ export function useVideo(src: string | undefined, knownDuration: number): VideoC
     const onPause = () => { setPlaying(false); setTime(el.currentTime); };
     const onMeta = () => { if (Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration); };
     const onSeeked = () => setTime(el.currentTime);
-    const onVolume = () => setMutedState(el.muted);
+    const onVolume = () => { setMutedState(el.muted); setVolumeState(el.volume); };
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
     el.addEventListener("ended", onPause);
@@ -84,11 +95,23 @@ export function useVideo(src: string | undefined, knownDuration: number): VideoC
   const skip = useCallback((d: number) => el && seek(el.currentTime + d), [el, seek]);
   const setMuted = useCallback((m: boolean) => {
     mutedPref = m;
+    // Unmuting at zero volume would stay silent; bring it back to a usable level.
+    if (!m && volumePref === 0) { volumePref = 0.5; if (el) el.volume = 0.5; setVolumeState(0.5); }
+    remember();
     setMutedState(m);
     if (el) el.muted = m;
   }, [el]);
+  const setVolume = useCallback((v: number) => {
+    const next = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
+    volumePref = next;
+    mutedPref = next === 0;
+    remember();
+    setVolumeState(next);
+    setMutedState(mutedPref);
+    if (el) { el.volume = next; el.muted = mutedPref; }
+  }, [el]);
 
-  return { attach: setEl, playing, time, duration, muted, toggle, seek, skip, setMuted };
+  return { attach: setEl, playing, time, duration, muted, volume, toggle, seek, skip, setMuted, setVolume };
 }
 
 // ---- buttons -----------------------------------------------------------------
@@ -103,12 +126,65 @@ export function PlayButton({ ctl, size = 22, className = "mv-ib", style, color }
   );
 }
 
-export function MuteButton({ ctl, size = 21, className = "mv-ib", style }: { ctl: VideoCtl; size?: number; className?: string; style?: CSSProperties }) {
-  const Icon = ctl.muted ? VolumeX : Volume2;
+function speakerIcon(ctl: VideoCtl) {
+  if (ctl.muted || ctl.volume === 0) return VolumeX;
+  return ctl.volume < 0.5 ? Volume1 : Volume2;
+}
+
+/** A level from 0 to 1 that can be dragged, clicked or moved with the arrow keys. */
+function LevelSlider({ ctl, className }: { ctl: VideoCtl; className: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const level = ctl.muted ? 0 : ctl.volume;
+  const set = (clientX: number) => {
+    const r = ref.current!.getBoundingClientRect();
+    ctl.setVolume((clientX - r.left) / r.width);
+  };
   return (
-    <button type="button" className={className} style={style} aria-label={ctl.muted ? "Unmute" : "Mute"} aria-pressed={ctl.muted} onClick={() => ctl.setMuted(!ctl.muted)}>
-      <Icon size={size} strokeWidth={1.9} />
-    </button>
+    <div ref={ref} className={className} role="slider" tabIndex={0} aria-label="Volume"
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)} aria-valuetext={`${Math.round(level * 100)}%`}
+      onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); set(e.clientX); }}
+      onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) set(e.clientX); }}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        const step = { ArrowLeft: -0.05, ArrowDown: -0.05, ArrowRight: 0.05, ArrowUp: 0.05 }[e.key];
+        if (step != null) { e.preventDefault(); e.stopPropagation(); ctl.setVolume(level + step); }
+        if (e.key === "Home") { e.preventDefault(); e.stopPropagation(); ctl.setVolume(0); }
+        if (e.key === "End") { e.preventDefault(); e.stopPropagation(); ctl.setVolume(1); }
+      }}>
+      <span className="mv-lvl-rail" />
+      <span className="mv-lvl-fill" style={{ width: `${level * 100}%` }} />
+      <span className="mv-lvl-knob" style={{ left: `${level * 100}%` }} />
+    </div>
+  );
+}
+
+/** Speaker button (mute) with a volume slider that slides out on hover or focus, as on YouTube. */
+export function MuteButton({ ctl, size = 21, className = "mv-ib", style }: { ctl: VideoCtl; size?: number; className?: string; style?: CSSProperties }) {
+  const Icon = speakerIcon(ctl);
+  return (
+    <div className="mv-vol">
+      <LevelSlider ctl={ctl} className="mv-lvl" />
+      <button type="button" className={className} style={style} aria-label={ctl.muted ? "Unmute (M)" : "Mute (M)"} title={ctl.muted ? "Unmute (M)" : "Mute (M)"}
+        aria-pressed={ctl.muted} onClick={(e) => { e.stopPropagation(); ctl.setMuted(!ctl.muted); }}>
+        <Icon size={size} strokeWidth={1.9} />
+      </button>
+    </div>
+  );
+}
+
+/** Apple Music-style volume bar: quiet speaker, a full-width slider, loud speaker. */
+export function VolumeBar({ ctl }: { ctl: VideoCtl }) {
+  return (
+    <div className="mv-volbar">
+      <button type="button" className="mv-ib mv-volbar-btn" aria-label={ctl.muted ? "Unmute (M)" : "Mute (M)"} title={ctl.muted ? "Unmute (M)" : "Mute (M)"}
+        aria-pressed={ctl.muted} onClick={(e) => { e.stopPropagation(); ctl.setMuted(!ctl.muted); }}>
+        {ctl.muted || ctl.volume === 0 ? <VolumeX size={17} strokeWidth={2} /> : <Volume1 size={17} strokeWidth={2} />}
+      </button>
+      <LevelSlider ctl={ctl} className="mv-lvl mv-lvl-wide" />
+      <button type="button" className="mv-ib mv-volbar-btn" aria-label="Full volume" title="Full volume" onClick={(e) => { e.stopPropagation(); ctl.setVolume(1); }}>
+        <Volume2 size={17} strokeWidth={2} />
+      </button>
+    </div>
   );
 }
 
