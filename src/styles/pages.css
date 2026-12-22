@@ -299,15 +299,17 @@
 .tile[data-status="done"]:hover .tile-media img, .tile[data-status="done"]:focus-visible .tile-media img,
 .tile[data-status="done"][data-selected="true"] .tile-media img { filter: none; }
 .tile-status {
-  position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%;
+  position: absolute; left: 6px; bottom: 5px; width: 17px; height: 17px; border-radius: 50%;
   display: grid; place-items: center; color: #fff; pointer-events: none;
   background: rgba(15, 15, 20, 0.62); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   animation: status-in 260ms var(--ease-spring) both;
 }
-.tile-status svg { width: 13px; height: 13px; }
+.tile-status svg { width: 10px; height: 10px; }
+/* The status sits bottom left, so the favourite heart moves over to make room. */
+.tile:has(.tile-status) .tile-badges { left: 28px; }
 .tile-status[data-state="done"] { background: #059669; }
 .tile-status[data-state="failed"] { background: #e11d48; }
-.tile-status[data-state="downloading"] svg { width: 20px; height: 20px; transform: rotate(-90deg); }
+.tile-status[data-state="downloading"] svg { width: 15px; height: 15px; transform: rotate(-90deg); }
 .tile-status .ring-track { fill: none; stroke: rgba(255, 255, 255, 0.3); stroke-width: 2.6; }
 .tile-status .ring-fill { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; transition: stroke-dashoffset 300ms linear; }
 .tile-status[data-state="queued"] svg { animation: status-tick 2.4s steps(8) infinite; }
