@@ -60,6 +60,9 @@ class Asset:
     subtype: str = ""  # live | panorama | screenshot | slomo | timelapse | burst
     resources: dict[str, Resource] = field(default_factory=dict)
     thumb_url: str | None = None
+    # A medium-size version for viewing in the app (iCloud's resJPEGMed / resVidMed). Never downloaded
+    # as part of a job and not saved in the index: its link is fetched fresh when someone opens the item.
+    preview: Resource | None = None
 
 
 @dataclass

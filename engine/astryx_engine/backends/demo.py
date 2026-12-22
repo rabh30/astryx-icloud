@@ -218,6 +218,8 @@ class DemoBackend(Backend):
         for res in asset.resources.values():
             res.url = f"demo://{asset.id}/{res.variant}?t={int(now)}"
         asset.thumb_url = f"demo://{asset.id}/thumb?t={int(now)}"
+        asset.preview = Resource("preview", "preview.mp4" if asset.kind == "video" else "preview.jpg", 0,
+                                 f"demo://{asset.id}/preview?t={int(now)}")
         return asset
 
     @staticmethod
@@ -309,6 +311,20 @@ class DemoBackend(Backend):
         return Download(chunks(), total, offset)
 
     def _resource_bytes(self, asset: Asset, resource: Resource) -> bytes:
+        if resource.variant == "preview":
+            if asset.kind == "video":
+                sample = Path(__file__).with_name("demo_media") / "sample.mp4"
+                if not sample.is_file():
+                    raise BackendError("unavailable", "The sample video isn't installed.")
+                body = sample.read_bytes()
+            else:
+                wide = asset.width >= asset.height
+                img = paint(asset.id, 1600 if wide else 1200, 1200 if wide else 1600)
+                buf = io.BytesIO()
+                img.save(buf, "JPEG", quality=86)
+                body = buf.getvalue()
+            resource.size = len(body)
+            return body
         if resource.variant in ("original", "edited") and asset.kind == "photo" and not resource.filename.endswith(".PNG"):
             img = paint(asset.id, 1200, 900 if asset.width >= asset.height else 1600, edited=resource.variant == "edited")
             buf = io.BytesIO()

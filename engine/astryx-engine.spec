@@ -12,6 +12,8 @@ hidden = (
 )
 # fido2 reads public_suffix_list.dat at sign-in, so every data file must ship.
 datas = collect_data_files("pyicloud") + collect_data_files("certifi") + collect_data_files("fido2")
+# The sample clip the demo library plays in the viewer.
+datas += [("astryx_engine/backends/demo_media/sample.mp4", "astryx_engine/backends/demo_media")]
 
 a = Analysis(
     ["run_engine.py"],

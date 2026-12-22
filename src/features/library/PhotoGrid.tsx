@@ -4,6 +4,10 @@
  *
  * Like the Photos app on iPhone, it runs oldest to newest and opens at the bottom, on the
  * newest photos; scrolling up goes back in time.
+ *
+ * Drag across photos to select them, as in File Explorer: a drag that starts on a selected photo
+ * deselects instead, and Ctrl+drag flips each one. Double-click a photo, or press Enter on it,
+ * to open it in the viewer.
  */
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Aperture, Check, Clock, Heart, ImageOff, PanelsTopLeft, Play, Smartphone, TriangleAlert } from "lucide-react";
@@ -16,6 +20,7 @@ import { thumbFor } from "../../lib/thumbs";
 import type { AssetItem, Section } from "../../lib/types";
 import { useApp } from "../../store/app";
 import { useAssetStatus } from "../../store/status";
+import { MediaViewer } from "../viewer/MediaViewer";
 import { coarseCovers, isPicked, setItems, toggleItem, toggleMonth, type Scope } from "./selection";
 
 const PAGE = 240;
@@ -45,6 +50,18 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
   const gen = useRef(0);
   const [, bump] = useState(0);
   const lastClicked = useRef<number | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [band, setBand] = useState<Band | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const swallowClick = useRef(false);
+  // The item open in the viewer, and where it sits in this view. Held by item, so a list that changes
+  // underneath (a photo leaving "Not on this PC" once saved) doesn't swap the photo or lose it.
+  const [open, setOpen] = useState<{ index: number; item: AssetItem } | null>(null);
+  const openAt = open?.index ?? null;
+  const openIndex = useCallback((i: number) => {
+    const item = pages.current.get(Math.floor(i / PAGE))?.items[i % PAGE];
+    if (item) setOpen({ index: i, item });
+  }, []);
   // Opening a view lands on the newest photos at the bottom; staying at the bottom keeps you there as new ones arrive.
   const toBottom = useRef(true);
   const atBottom = () => {
@@ -103,6 +120,15 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
     }
     return out;
   }, [sections, cols, size, gap]);
+
+  // Where each row starts, for working out which photos a drag covers.
+  const rowTops = useMemo(() => {
+    const out: number[] = [];
+    let y = 0;
+    for (const r of rows) { out.push(y); y += r.h; }
+    return out;
+  }, [rows]);
+  const total = useMemo(() => (sections ?? []).reduce((n, s) => n + s.count, 0), [sections]);
 
   const virt = useVirtualizer({
     count: rows.length,
@@ -177,6 +203,15 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
 
   const itemAt = (i: number): AssetItem | undefined => pages.current.get(Math.floor(i / PAGE))?.items[i % PAGE];
 
+  // If the open item moved in the list, follow it.
+  useEffect(() => {
+    if (!open || itemAt(open.index)?.id === open.item.id) return;
+    for (const [p, page] of pages.current) {
+      const k = page.items.findIndex((x) => x.id === open.item.id);
+      if (k >= 0) { setOpen({ index: p * PAGE + k, item: page.items[k] }); return; }
+    }
+  });
+
   if (handleRef) {
     handleRef.current = {
       scrollToYm: (ym) => {
@@ -188,6 +223,146 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
       },
     };
   }
+
+  // ---- drag to select ------------------------------------------------------
+  /** The photos (index and item) under a rectangle in content coordinates. */
+  const under = (b: Band): { index: number; item: AssetItem }[] => {
+    const [x0, x1] = [Math.min(b.x0, b.x1), Math.max(b.x0, b.x1)];
+    const [y0, y1] = [Math.min(b.y0, b.y1), Math.max(b.y0, b.y1)];
+    const out: { index: number; item: AssetItem }[] = [];
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      const top = rowTops[r];
+      if (top > y1) break;
+      if (row.kind !== "tiles" || top + size < y0) continue;
+      for (let c = 0; c < row.count; c++) {
+        const left = c * (size + gap);
+        if (left > x1 || left + size < x0) continue;
+        const item = itemAt(row.start + c);
+        if (item) out.push({ index: row.start + c, item });
+      }
+    }
+    return out;
+  };
+  const toContent = (clientX: number, clientY: number) => {
+    const r = canvasRef.current!.getBoundingClientRect();
+    return { x: clientX - r.left, y: clientY - r.top };
+  };
+  const moveBand = (clientX: number, clientY: number) => {
+    const d = drag.current;
+    if (!d) return;
+    d.cx = clientX; d.cy = clientY;
+    const p = toContent(clientX, clientY);
+    if (!d.active) {
+      if (Math.hypot(p.x - d.x0, p.y - d.y0) < 6) return;
+      d.active = true;
+      try { scrollRef.current?.setPointerCapture(d.pointer); } catch { /* pointer already gone */ }
+    }
+    const b = { x0: d.x0, y0: d.y0, x1: p.x, y1: p.y };
+    d.hits = under(b);
+    setBand(b);
+  };
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = scrollRef.current;
+    if (e.button !== 0 || !el || !canvasRef.current || openAt != null) return;
+    if ((e.target as HTMLElement).closest(".month-select")) return;
+    if (e.clientX > el.getBoundingClientRect().left + el.clientWidth) return; // the scrollbar
+    const p = toContent(e.clientX, e.clientY);
+    const tile = (e.target as HTMLElement).closest<HTMLElement>("[data-index]");
+    const startItem = tile ? itemAt(Number(tile.dataset.index)) : undefined;
+    const mode: Drag["mode"] = e.ctrlKey || e.metaKey ? "flip"
+      : startItem && isPicked(useApp.getState().sel, scope, startItem) ? "off" : "on";
+    drag.current = { x0: p.x, y0: p.y, cx: e.clientX, cy: e.clientY, pointer: e.pointerId, active: false, mode, hits: [] };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drag.current) moveBand(e.clientX, e.clientY);
+  };
+  const endDrag = async () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.active) return;
+    swallowClick.current = true;
+    setBand(null);
+    const sel = useApp.getState().sel;
+    const items = d.hits.map((h) => h.item);
+    if (d.mode === "flip") {
+      const on = items.filter((i) => !isPicked(sel, scope, i));
+      const off = items.filter((i) => isPicked(sel, scope, i));
+      if (off.length) await setItems(off, false, scope);
+      if (on.length) await setItems(on, true, scope);
+    } else if (items.length) {
+      await setItems(items, d.mode === "on", scope);
+    }
+    if (d.hits.length) lastClicked.current = d.hits[d.hits.length - 1].index;
+  };
+  // Near the top or bottom edge, a drag scrolls the grid so it can reach photos off screen.
+  useEffect(() => {
+    if (!band) return;
+    let raf = 0;
+    const step = () => {
+      const d = drag.current;
+      const el = scrollRef.current;
+      if (d?.active && el) {
+        const r = el.getBoundingClientRect();
+        const edge = 48;
+        const dy = d.cy < r.top + edge ? -Math.min(24, (r.top + edge - d.cy) / 2)
+          : d.cy > r.bottom - edge ? Math.min(24, (d.cy - (r.bottom - edge)) / 2) : 0;
+        if (dy) { el.scrollTop += dy; moveBand(d.cx, d.cy); }
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [band != null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bandIds = useMemo(() => new Set(band && drag.current ? drag.current.hits.map((h) => h.item.id) : []), [band]);
+  const bandMode = drag.current?.mode;
+
+  // ---- keyboard and opening ------------------------------------------------
+  const focusIndex = useCallback((i: number) => {
+    const r = rows.findIndex((row) => row.kind === "tiles" && i >= row.start && i < row.start + row.count);
+    if (r < 0) return;
+    virt.scrollToIndex(r, { align: "auto" });
+    const tryFocus = (n: number): boolean => {
+      if (document.querySelector(".mv")) return true; // a viewer opened meanwhile; leave its focus alone
+      const el = scrollRef.current?.querySelector<HTMLElement>(`[data-index="${i}"]`);
+      if (el) { el.focus({ preventScroll: true }); return true; }
+      if (n > 0) requestAnimationFrame(() => tryFocus(n - 1));
+      return false;
+    };
+    if (!tryFocus(0)) requestAnimationFrame(() => tryFocus(6));
+  }, [rows, virt]);
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const tile = (e.target as HTMLElement).closest<HTMLElement>("[data-index]");
+    if (!tile || openAt != null) return;
+    const i = Number(tile.dataset.index);
+    if (e.key === "Enter") {
+      e.preventDefault();
+      openIndex(i);
+      return;
+    }
+    // Arrow keys move between photos; up and down follow the columns inside a month.
+    const row = rows.find((r) => r.kind === "tiles" && i >= r.start && i < r.start + r.count);
+    const col = row ? i - row.start : 0;
+    let next: number | null = null;
+    if (e.key === "ArrowLeft") next = i - 1;
+    if (e.key === "ArrowRight") next = i + 1;
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      const r = rows.indexOf(row!);
+      const dir = e.key === "ArrowUp" ? -1 : 1;
+      for (let k = r + dir; k >= 0 && k < rows.length; k += dir) {
+        const other = rows[k];
+        if (other.kind === "tiles") { next = other.start + Math.min(col, other.count - 1); break; }
+      }
+    }
+    if (next != null && next >= 0 && next < total) {
+      e.preventDefault();
+      focusIndex(next);
+    }
+  };
+  const closeViewer = useCallback((at: number) => {
+    setOpen(null);
+    focusIndex(at);
+  }, [focusIndex]);
 
   const onTile = useCallback(async (index: number, item: AssetItem, shift: boolean) => {
     if (shift && lastClicked.current != null) {
@@ -218,9 +393,18 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
   }
 
   return (
-    <div className="grid-scroll scroll" ref={scrollRef} role="grid" aria-label="Photos">
+    <div className="grid-scroll scroll" ref={scrollRef} role="grid" aria-label="Photos"
+      data-dragging={band != null || undefined}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+      onPointerUp={() => void endDrag()} onPointerCancel={() => void endDrag()}
+      onClickCapture={(e) => { if (swallowClick.current) { swallowClick.current = false; e.stopPropagation(); e.preventDefault(); } }}
+      onDoubleClick={(e) => {
+        const tile = (e.target as HTMLElement).closest<HTMLElement>("[data-index]");
+        if (tile) openIndex(Number(tile.dataset.index));
+      }}
+      onKeyDown={onKeyDown}>
       {!sections && <div className="grid-loading"><Spinner label="Loading photos" /></div>}
-      <div style={{ height: virt.getTotalSize(), position: "relative", margin: `0 ${pad}px` }}>
+      <div ref={canvasRef} style={{ height: virt.getTotalSize(), position: "relative", margin: `0 ${pad}px` }}>
         {items.map((v) => {
           const row = rows[v.index];
           if (!row) return null;
@@ -235,9 +419,11 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
           for (let c = 0; c < row.count; c++) {
             const index = row.start + c;
             const item = itemAt(index);
+            let picked = item ? isPicked(sel, scope, item) : false;
+            if (item && bandIds.has(item.id)) picked = bandMode === "on" ? true : bandMode === "off" ? false : !picked;
             cells.push(
               <Tile key={item?.id ?? `p${index}`} item={item} index={index} size={size}
-                picked={item ? isPicked(sel, scope, item) : false} onPick={onTile} />,
+                picked={picked} onPick={onTile} />,
             );
           }
           return (
@@ -247,9 +433,28 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
             </div>
           );
         })}
+        {band && (
+          <div className="drag-band" aria-hidden style={{
+            left: Math.min(band.x0, band.x1), top: Math.min(band.y0, band.y1),
+            width: Math.abs(band.x1 - band.x0), height: Math.abs(band.y1 - band.y0),
+          }} />
+        )}
       </div>
+      {open && (
+        <MediaViewer index={open.index} item={open.item} count={total} itemAt={itemAt}
+          ensure={(i) => ensure(Math.max(0, i - 3), Math.min(total - 1, i + 3))}
+          onIndex={openIndex} onClose={closeViewer} />
+      )}
     </div>
   );
+}
+
+interface Band { x0: number; y0: number; x1: number; y1: number }
+interface Drag {
+  x0: number; y0: number; cx: number; cy: number; pointer: number; active: boolean;
+  /** on: select what the drag covers; off: deselect it; flip: Ctrl+drag, flip each one. */
+  mode: "on" | "off" | "flip";
+  hits: { index: number; item: AssetItem }[];
 }
 
 function MonthHeader({ section, scope, kind, search, itemAt, start }: {
@@ -321,6 +526,7 @@ const Tile = memo(function Tile({ item, index, size, picked, onPick }: {
       type="button"
       className="tile"
       role="gridcell"
+      data-index={index}
       data-selected={picked}
       aria-selected={picked}
       data-status={status.state ?? undefined}

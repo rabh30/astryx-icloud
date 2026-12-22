@@ -15,6 +15,7 @@ from .db import Database
 from .downloader import JobManager
 from .events import EventBus
 from .library import LibraryIndex, ThumbCache
+from .media import MediaCache
 from .planner import Planner
 from .system import disk_info
 
@@ -41,6 +42,7 @@ class Engine:
             self.db.execute("UPDATE assets SET duration = duration / 1000.0 WHERE kind='video' AND duration > 0")
             self.db.set_kv("fix.videoDurationMs", True)
         self.thumbs = ThumbCache(paths.thumbs, self.db, getter, self.bus, self.index)
+        self.media = MediaCache(paths.media, self.db, getter, self.bus)
         self.planner = Planner(self.db, self.index, getter)
         self.jobs = JobManager(self.db, self.settings, self.bus, self.index, self.planner, getter)
         self.methods = {
@@ -59,6 +61,7 @@ class Engine:
             "library.status": lambda: self.index.status_all(),
             "library.albums": lambda: self.index.albums(),
             "thumbs.request": self.thumbs_request,
+            "media.open": self.media_open,
             "drive.list": self.drive_list,
             "extras.summary": self.extras_summary,
             "plan.preview": self.plan_preview,
@@ -134,6 +137,7 @@ class Engine:
 
     def reset_library(self) -> dict[str, Any]:
         self.db.clear_library()
+        self.media.clear()
         return {"ok": True}
 
     # ---- auth ------------------------------------------------------------
@@ -172,6 +176,7 @@ class Engine:
         self.signed_in = False
         if forget:
             self.db.clear_library()
+            self.media.clear()
             self.db.set_kv("account", {})
         return {"status": "signedOut"}
 
@@ -206,6 +211,11 @@ class Engine:
         if not self.signed_in:
             return {"ready": {}}
         return {"ready": self.thumbs.request(ids, drop)}
+
+    def media_open(self, id: str) -> dict[str, Any]:  # noqa: A002 - JSON field name
+        """A file the viewer can show for this photo or video; see media.py."""
+        self._need_auth()
+        return self.media.open(id)
 
     # ---- drive & extras ----------------------------------------------------
     def drive_list(self, path: str = "", refresh: bool = False) -> dict[str, Any]:

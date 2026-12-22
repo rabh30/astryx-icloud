@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astryx: photo viewer options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#0c0b17;color:#f2f0ff;font-family:'Plus Jakarta Sans',system-ui,sans-serif;overflow:hidden}
+button{font-family:inherit}
+[hidden]{display:none !important}
+button:focus-visible{outline:2px solid #0A84FF;outline-offset:2px}
+
+/* page chrome */
+#top{padding:14px 24px 10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+#top h1{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em;margin-right:8px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{height:36px;padding:0 14px;border-radius:18px;border:1px solid #3a3658;background:transparent;color:#d9d5f5;font-size:14px;font-weight:600;cursor:pointer}
+.tab:hover{border-color:#6a64a0}
+.tab[aria-selected="true"]{background:#f2f0ff;color:#17152c;border-color:#f2f0ff}
+.quick{margin-left:auto;display:flex;gap:6px}
+.qbtn{height:36px;padding:0 14px;border-radius:18px;border:0;background:#2a2746;color:#f2f0ff;font-size:14px;font-weight:600;cursor:pointer}
+.qbtn:hover{background:#363259}
+#desc{margin:10px 0 0;font-size:14px;line-height:1.5;color:#c3bee6;max-width:980px}
+#desc b{color:#f2f0ff}
+#hint{margin:4px 0 0;font-size:13px;color:#8f89bd}
+#wrap{display:flex;justify-content:center}
+#box{position:relative}
+#stage{position:absolute;left:0;top:0;width:1120px;height:720px;transform-origin:0 0;overflow:hidden;border-radius:14px;background:#17152c;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+
+/* library grid */
+.groot{position:absolute;inset:0;padding:24px 52px 20px;display:flex;flex-direction:column;user-select:none}
+.ghead{display:flex;align-items:baseline;justify-content:space-between;height:44px;flex:none}
+.ghead h2{margin:0;font-size:28px;font-weight:700;letter-spacing:-.02em}
+#gstatus{font-size:14px;color:#c3bee6}
+#area{position:relative;flex:1;min-height:0;touch-action:none}
+.month{padding-top:14px}
+.month h3{margin:0 0 10px;font-size:17px;font-weight:700;letter-spacing:-.01em}
+.tiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.tile{position:relative;display:block;width:100%;aspect-ratio:1/1;border:0;padding:0;border-radius:4px;overflow:hidden;cursor:default;outline:2px solid transparent;outline-offset:2px}
+.tile:focus-visible{outline:2px solid transparent}
+#area.kb .tile:focus{outline-color:#fff}
+.tile .dur{position:absolute;left:6px;bottom:5px;display:flex;align-items:center;gap:3px;font-family:Inter,system-ui,sans-serif;font-size:11px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+.tile .wash{position:absolute;inset:0;background:rgba(255,255,255,.2);display:none}
+.tile .check{position:absolute;right:6px;bottom:6px;width:20px;height:20px;border-radius:50%;background:#0A84FF;border:1.5px solid #fff;display:none;align-items:center;justify-content:center}
+.tile[aria-pressed="true"] .wash{display:block}
+.tile[aria-pressed="true"] .check{display:flex}
+#band{position:absolute;display:none;background:rgba(10,132,255,.16);border:1px solid rgba(64,156,255,.95);border-radius:3px;pointer-events:none}
+
+/* viewer shared */
+#ov{position:absolute;inset:0;font-family:Inter,system-ui,sans-serif;color:#fff;outline:none;overflow:hidden}
+#ov[hidden]{display:none}
+.abs{position:absolute}
+.center{display:flex;align-items:center;justify-content:center}
+.ib{width:44px;height:44px;flex:none;border:0;padding:0;border-radius:50%;background:none;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ib[disabled]{opacity:.35;cursor:default}
+.glass{background:rgba(255,255,255,.14);border:.5px solid rgba(255,255,255,.24);backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);box-shadow:0 8px 30px rgba(0,0,0,.28)}
+.dark{background:rgba(0,0,0,.5);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.bar{position:absolute;left:0;right:0;background:rgba(22,22,24,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.txtbtn{display:flex;align-items:center;gap:2px;height:44px;padding:0 8px;border:0;background:none;color:#0A84FF;font-size:17px;cursor:pointer}
+.track{position:relative;flex:1;height:24px;display:flex;align-items:center}
+.track .rail,.track .fill{position:absolute;left:0}
+.track .rail{right:0}
+.track .knob{position:absolute;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.track input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.track:focus-within{outline:2px solid #0A84FF;outline-offset:4px;border-radius:4px}
+.time{font-size:12px;font-variant-numeric:tabular-nums;flex:none}
+.toast{position:absolute;left:50%;width:250px;margin-left:-125px;text-align:center;padding:9px 0;border-radius:999px;font-size:13px;font-weight:500}
+.grp{border-radius:12px;background:#2c2c2e;font-size:15px}
+.grp .r{display:flex;justify-content:space-between;align-items:center;gap:12px;height:42px;padding:0 16px;border-bottom:.5px solid #3a3a3c}
+.grp .r:last-child{border-bottom:0}
+.grp .v{color:#a1a1a8;display:flex;align-items:center;gap:7px}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.act{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 16px;border:0;border-bottom:.5px solid #3a3a3c;background:none;color:#0A84FF;font-size:16px;text-align:left;cursor:pointer}
+.act:last-child{border-bottom:0}
+
+@keyframes vin{from{opacity:0}to{opacity:1}}
+@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes zoom{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes side{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
+.enter{animation:vin .22s ease-out}
+.enter .a-pop{animation:pop .3s cubic-bezier(.32,.72,0,1)}
+.enter .a-zoom{animation:zoom .4s cubic-bezier(.32,.72,0,1)}
+.enter .a-up{animation:up .44s cubic-bezier(.32,.72,0,1)}
+.enter .a-side{animation:side .38s cubic-bezier(.32,.72,0,1)}
+.enter .a-rise{animation:rise .44s cubic-bezier(.32,.72,0,1)}
+.ease{transition:height .42s cubic-bezier(.32,.72,0,1),width .42s cubic-bezier(.32,.72,0,1),bottom .42s cubic-bezier(.32,.72,0,1)}
+.slide{transition:left .32s cubic-bezier(.32,.72,0,1)}
+.fade{transition:opacity .35s ease}
+.glow{transition:background .6s ease}
+@media (prefers-reduced-motion: reduce){
+  .enter,.enter *{animation:none !important}
+  .ease,.slide,.fade,.glow{transition:none !important}
+}
+</style>
+</head>
+<body>
+<div id="top">
+  <div class="row">
+    <h1>Photo viewer options</h1>
+    <div class="tabs" role="tablist" aria-label="Viewer design" id="tabs"></div>
+    <div class="quick">
+      <button class="qbtn" id="openPhoto">Open a photo</button>
+      <button class="qbtn" id="openVideo">Open a video</button>
+    </div>
+  </div>
+  <p id="desc"></p>
+  <p id="hint">Drag across photos to select (Ctrl+drag adds). Click, Ctrl+click, Shift+click and Ctrl+A work as in File Explorer. Double-click or press Enter to open. In the viewer: ← → move, Space plays or pauses, Esc closes. Switching tabs keeps the photo open, so you can compare.</p>
+</div>
+<div id="wrap"><div id="box">
+  <div id="stage">
+    <div class="groot">
+      <div class="ghead"><h2>Library</h2><div id="gstatus" aria-live="polite"></div></div>
+      <div id="area" role="group" aria-label="Photos, 24 items"><div id="band"></div></div>
+    </div>
+    <div id="ov" role="dialog" aria-modal="true" tabindex="-1" hidden></div>
+  </div>
+</div></div>
+
+<script>
+// ---------- sample library (painted scenes, no real photos) ----------
+const PAL = [
+  ['#ffcf8a','#ff8a6b','#5b3a6e','#241a3a','#fff3d6'],
+  ['#8fd3ff','#cfeeff','#2f7fa8','#16445e','#ffffff'],
+  ['#1a2350','#3b3f7a','#141832','#0a0c1c','#f4f1c9'],
+  ['#bfe6c4','#e8f5d6','#3e7d4f','#1f4a2e','#fffbe6'],
+  ['#ffd9a8','#ffe9c9','#d0884a','#8a4f2a','#fff6e0'],
+  ['#dfe9f5','#f6f9fc','#b8c7d9','#8295ad','#ffffff'],
+  ['#ff9ec4','#ffd3b5','#7a4a8c','#3a2347','#fff0f5'],
+  ['#6fb0c9','#a9d6e2','#e6d3a8','#c4a777','#fffbe8']
+];
+const pad = (n) => String(n).padStart(2, '0');
+const clock = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + pad(s % 60); };
+const ITEMS = (() => {
+  const vids = {3: 44, 9: 5, 14: 72, 20: 18}, out = [];
+  for (let i = 0; i < 24; i++) {
+    const nov = i < 11, m = nov ? 10 : 11, day = nov ? 2 + i * 2 : 1 + (i - 11) * 2, dur = vids[i] || 0, tall = !dur && i % 5 === 2;
+    const d = new Date(2026, m, day), month = nov ? 'November' : 'December';
+    out.push({ i, name: 'IMG_' + (4102 + i * 37) + (dur ? '.MOV' : '.HEIC'), video: !!dur, dur,
+      weekday: d.toLocaleDateString('en-GB', { weekday: 'long' }), date: day + ' ' + month + ' 2026', short: day + ' ' + month,
+      time: pad(8 + (i * 5) % 12) + ':' + pad((i * 17) % 60),
+      size: (dur ? dur * 1.6 : 1.8 + ((i * 7) % 30) / 10).toFixed(1) + ' MB',
+      dims: dur ? '1920 × 1080' : (tall ? '3024 × 4032' : '4032 × 3024'), kind: dur ? 'Video, ' + clock(dur) : 'Photo',
+      ar: dur ? 16 / 9 : (tall ? 3 / 4 : 4 / 3), pal: i % 8, sx: 18 + (i * 37) % 64, sy: 22 + (i * 13) % 22, hz: 54 + (i * 7) % 14, onPC: i % 3 === 0 });
+  }
+  return out;
+})();
+function scene(it, t) {
+  const p = PAL[it.pal], k = it.dur ? t / it.dur : 0, x = it.sx + k * 26, y = it.sy + k * 10;
+  return `radial-gradient(circle at ${x}% ${y}%, ${p[4]} 0 6%, ${p[4]}55 6.5%, transparent 14%), linear-gradient(180deg, ${p[0]} 0%, ${p[1]} ${it.hz}%, ${p[2]} ${it.hz + 0.5}%, ${p[3]} 100%)`;
+}
+const fit = (ar, W, H) => (W / H > ar ? { w: Math.round(H * ar), h: H } : { w: W, h: Math.round(W / ar) });
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- icons ----------
+const P = {
+  x: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', fwd: 'M9 5l7 7-7 7', down: 'M5 9l7 7 7-7',
+  heart: 'M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z',
+  save: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14', info: 'M12 11v5.5M12 7.8v.4',
+  play: 'M7 4.5v15l12.5-7.5z', pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
+  spk: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4z', loud: 'M16 9a4.2 4.2 0 0 1 0 6M18.6 6.5a8 8 0 0 1 0 11', mute: 'M16.5 9.5l5 5M21.5 9.5l-5 5',
+  prevD: 'M11 6v12L3 12zM21 6v12l-8-6z', nextD: 'M13 6v12l8-6zM3 6v12l8-6z',
+  copy: 'M5 15V6a2 2 0 0 1 2-2h8', check: 'M5 12.5l4.5 4.5L19 7.5'
+};
+const ico = (d, size = 22, sw = 2, fill = 'none', extra = '') =>
+  `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="${fill === 'none' ? 'currentColor' : 'none'}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${extra}<path d="${d}"/></svg>`;
+const solid = (d, size, color = 'currentColor') => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24"><path d="${d}" fill="${color}"/></svg>`;
+const infoIco = (size = 22) => ico(P.info, size, 1.9, 'none', '<circle cx="12" cy="12" r="8.5"/>');
+const heartIco = (on, size = 22) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="${P.heart}"/></svg>`;
+const spkIco = (muted, size = 21) => ico(P.spk + (muted ? P.mute : P.loud), size, 1.9);
+
+// ---------- state ----------
+const S = { style: 0, open: null, t: 0, playing: false, muted: false, fav: {}, info: false, sheet: false, toast: '', chrome: true };
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let toastTimer, lastMove = 0, kbInViewer = false, entering = false;
+
+function view() {
+  const it = ITEMS[S.open == null ? 0 : S.open], fav = !!S.fav[it.i];
+  return { it, fav, bg: scene(it, S.t), pct: (it.dur ? S.t / it.dur * 100 : 0).toFixed(2), now: clock(S.t), left: '-' + clock(it.dur - S.t),
+    playLabel: S.playing ? 'Pause' : 'Play', first: it.i === 0, last: it.i === ITEMS.length - 1,
+    pos: (it.i + 1) + ' of ' + ITEMS.length, status: it.onPC ? 'On this PC' : 'Not on this PC yet', dot: it.onPC ? '#30D158' : '#8E8E93' };
+}
+
+// shared pieces; [data-*] hooks are refreshed by tick() without a full redraw
+const media = (v, w, h, cls, css = '') => `<div class="${cls}" data-media role="img" aria-label="${esc(v.it.name)}" style="width:${w}px;height:${h}px;flex:none;background:${v.bg};${css}"></div>`;
+const playBtn = (v, size, color, css = '', cls = 'ib') => `<button class="${cls}" data-act="toggle" data-play data-size="${size}" data-color="${color}" aria-label="${v.playLabel}" style="${css}">${solid(S.playing ? P.pause : P.play, size, color)}</button>`;
+const track = (v, rail, fill, h, knob) => `<div class="track"><div class="rail" style="height:${h}px;border-radius:${h}px;background:${rail}"></div><div class="fill" data-fill style="height:${h}px;border-radius:${h}px;background:${fill};width:${v.pct}%"></div>${knob ? `<div class="knob" data-knob style="left:${v.pct}%"></div>` : ''}<input type="range" data-range min="0" max="${v.it.dur}" step="0.1" value="${S.t}" aria-label="Playback position"></div>`;
+const now = (v, css = '') => `<span class="time" data-now style="${css}">${v.now}</span>`;
+const left = (v, css = '') => `<span class="time" data-left style="${css}">${v.left}</span>`;
+const toast = (css) => S.toast ? `<div class="toast" role="status" style="${css}">${esc(S.toast)}</div>` : '';
+const infoRows = (v) => `<div style="font-size:15px;font-weight:600;color:#fff">${esc(v.it.name)}</div><div>${v.it.kind}, ${v.it.size}</div><div>${v.it.dims}</div><div style="display:flex;align-items:center;gap:6px;margin-top:4px"><span class="dot" style="background:${v.dot}"></span>${v.status}</div>`;
+
+// ---------- the six designs ----------
+const STYLES = [
+{
+  name: 'Classic', desc: '<b>1. Classic, like Photos on iPhone.</b> Black background, see-through bars top and bottom, a thumbnail strip to jump around. For videos the strip becomes frames from the clip: drag along it to scrub, as on iPhone.',
+  bg: '#000',
+  html(v) {
+    const it = v.it, m = fit(it.ar, 1072, 520);
+    let before = 6; for (let j = 0; j < it.i; j++) before += 32;
+    const strip = ITEMS.map((x) => `<button data-act="pick" data-i="${x.i}" aria-label="${esc(x.name)}" ${x.i === it.i ? 'aria-current="true"' : ''} style="width:${x.i === it.i ? 58 : 30}px;height:44px;margin:${x.i === it.i ? '0 6px' : '0'};padding:0;border:0;border-radius:2px;background:${scene(x, 0)};cursor:pointer;flex:none"></button>`).join('');
+    let frames = ''; for (let k = 0; k < 12; k++) frames += `<div style="flex:1;height:100%;background:${scene(it, it.dur * k / 11)}"></div>`;
+    const blue = 'color:#0A84FF';
+    return `
+<div class="abs center" style="left:0;right:0;top:56px;bottom:116px">${media(v, m.w, m.h, 'a-pop')}</div>
+<div class="bar" style="top:0;height:56px;padding:0 10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;border-bottom:.5px solid rgba(255,255,255,.14)">
+  <button class="txtbtn" data-act="close" style="justify-self:start;padding-left:2px">${ico(P.back, 24, 2.2)}Library</button>
+  <div style="text-align:center;line-height:1.25"><div style="font-size:15px;font-weight:600">${it.weekday}, ${it.date}</div><div style="font-size:12px;color:#a1a1a8">${it.time}</div></div>
+  <button class="txtbtn" data-act="save" style="justify-self:end">Save to PC</button>
+</div>
+${it.video ? `
+<div class="abs" style="left:0;right:0;bottom:52px;height:64px;padding:0 20px;display:flex;align-items:center;gap:12px">
+  ${playBtn(v, 22, '#fff')}
+  <div class="track" style="height:40px;border-radius:6px;overflow:hidden;border:1px solid rgba(255,255,255,.28)">
+    <div style="display:flex;position:absolute;inset:0">${frames}</div>
+    <div data-head style="position:absolute;top:0;bottom:0;left:${v.pct}%;width:3px;margin-left:-1px;background:#fff;border-radius:2px;box-shadow:0 0 4px rgba(0,0,0,.6)"></div>
+    <input type="range" data-range min="0" max="${it.dur}" step="0.1" value="${S.t}" aria-label="Playback position">
+  </div>
+  ${now(v, 'width:40px;text-align:right;font-size:13px;color:#d1d1d6')}
+  <button class="ib" data-act="mute" aria-label="${S.muted ? 'Unmute' : 'Mute'}">${spkIco(S.muted)}</button>
+</div>` : `
+<div class="abs" style="left:0;right:0;bottom:52px;height:64px;overflow:hidden">
+  <div class="slide" style="position:absolute;top:10px;left:${560 - (before + 29)}px;display:flex;gap:2px">${strip}</div>
+</div>`}
+${S.info ? `<div class="abs a-pop" style="left:50%;bottom:128px;width:340px;margin-left:-170px;padding:14px 16px;border-radius:14px;background:rgba(36,36,38,.96);font-size:13px;line-height:1.5;color:#d1d1d6">${infoRows(v)}</div>` : ''}
+<div class="bar" style="bottom:0;height:52px;display:flex;justify-content:space-around;align-items:center;border-top:.5px solid rgba(255,255,255,.14)">
+  <button class="ib" data-act="save" aria-label="Save to PC" style="${blue}">${ico(P.save, 24, 1.9)}</button>
+  <button class="ib" data-act="heart" aria-label="${v.fav ? 'Remove from Favourites' : 'Add to Favourites'}" aria-pressed="${v.fav}" style="${blue}">${heartIco(v.fav, 24)}</button>
+  <button class="ib" data-act="info" aria-label="Info" aria-expanded="${S.info}" style="${blue}">${infoIco(24)}</button>
+</div>
+${toast('top:68px;background:rgba(44,44,46,.96)')}`;
+  }
+},
+{
+  name: 'Glass', desc: '<b>2. Glass, floating over your library.</b> The photo grows out of the grid and your library stays visible behind it, blurred, so you never lose your place. Every control sits in a floating glass pill; videos get one glass control bar.',
+  bg: 'rgba(12,10,24,.5);backdrop-filter:blur(30px) saturate(1.5);-webkit-backdrop-filter:blur(30px) saturate(1.5)',
+  html(v) {
+    const it = v.it, bottom = it.video ? 100 : 40, m = fit(it.ar, 920, 720 - 76 - bottom);
+    return `
+<div class="abs center" style="left:0;right:0;top:76px;bottom:${bottom}px">${media(v, m.w, m.h, 'a-zoom', 'border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.5)')}</div>
+<button class="ib glass" data-act="close" aria-label="Close" style="position:absolute;left:20px;top:20px">${ico(P.x, 18, 2.4)}</button>
+<div class="glass" style="position:absolute;top:20px;left:50%;transform:translateX(-50%);height:44px;padding:0 20px;border-radius:22px;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.25;white-space:nowrap">
+  <div style="font-size:13px;font-weight:600">${it.weekday}, ${it.date}</div><div style="font-size:12px;color:rgba(255,255,255,.78)">${it.time}, ${v.pos}</div>
+</div>
+<div class="glass" style="position:absolute;right:20px;top:20px;height:44px;padding:0 4px;border-radius:22px;display:flex;align-items:center">
+  <button class="ib" data-act="heart" aria-label="${v.fav ? 'Remove from Favourites' : 'Add to Favourites'}" aria-pressed="${v.fav}" style="color:${v.fav ? '#FF375F' : '#fff'}">${heartIco(v.fav, 21)}</button>
+  <button class="ib" data-act="info" aria-label="Info" aria-expanded="${S.info}">${infoIco(21)}</button>
+  <button class="ib" data-act="save" aria-label="Save to PC">${ico(P.save, 21, 1.9)}</button>
+</div>
+${S.info ? `<div class="abs" style="right:20px;top:74px;width:290px;padding:14px 18px;border-radius:20px;border:.5px solid rgba(255,255,255,.24);background:rgba(40,38,52,.72);backdrop-filter:blur(24px);font-size:13px;line-height:1.55;color:rgba(255,255,255,.82)">${infoRows(v)}</div>` : ''}
+<button class="ib glass" data-act="prev" aria-label="Previous" ${v.first ? 'disabled' : ''} style="position:absolute;left:20px;top:50%;margin-top:-22px">${ico(P.back, 20, 2.4)}</button>
+<button class="ib glass" data-act="next" aria-label="Next" ${v.last ? 'disabled' : ''} style="position:absolute;right:20px;top:50%;margin-top:-22px">${ico(P.fwd, 20, 2.4)}</button>
+${it.video ? `
+<div class="glass" style="position:absolute;bottom:24px;left:50%;width:600px;margin-left:-300px;height:56px;padding:0 10px 0 8px;border-radius:28px;display:flex;align-items:center;gap:10px">
+  ${playBtn(v, 18, '#000', 'background:rgba(255,255,255,.95)')}
+  ${now(v, 'width:40px;text-align:right;font-size:13px')}
+  ${track(v, 'rgba(255,255,255,.3)', '#fff', 5, false)}
+  ${left(v, 'width:44px;font-size:13px;color:rgba(255,255,255,.8)')}
+  <button class="ib" data-act="mute" aria-label="${S.muted ? 'Unmute' : 'Mute'}">${spkIco(S.muted)}</button>
+</div>` : ''}
+${toast('top:76px;background:rgba(40,38,52,.85);backdrop-filter:blur(24px)')}`;
+  }
+},
+{
+  name: 'Details sheet', desc: '<b>3. Details sheet.</b> A panel rises from the bottom with the date and one main button (Save to PC, or Show in folder if it\'s already downloaded). Pull it up, click Details or press ↑ for file name, size, dimensions and download status.',
+  bg: '#000',
+  html(v) {
+    const it = v.it, sh = S.sheet ? 364 : 136, m = fit(it.ar, 1000, 720 - sh - 80);
+    return `
+<div class="abs center ease" style="left:0;right:0;top:0;bottom:${sh}px">${media(v, m.w, m.h, 'ease', 'border-radius:10px')}</div>
+<button class="ib" data-act="close" aria-label="Close" style="position:absolute;left:18px;top:18px;width:40px;height:40px;background:rgba(58,58,60,.82);backdrop-filter:blur(20px)">${ico(P.x, 16, 2.6)}</button>
+<button class="ib" data-act="heart" aria-label="${v.fav ? 'Remove from Favourites' : 'Add to Favourites'}" aria-pressed="${v.fav}" style="position:absolute;right:18px;top:18px;width:40px;height:40px;background:rgba(58,58,60,.82);backdrop-filter:blur(20px);color:${v.fav ? '#FF375F' : '#fff'}">${heartIco(v.fav, 19)}</button>
+<div class="a-up ease" style="position:absolute;left:50%;margin-left:-320px;bottom:0;width:640px;height:${sh}px;padding:0 20px;border-radius:18px 18px 0 0;background:#1c1c1e;box-shadow:0 -10px 40px rgba(0,0,0,.45);overflow:hidden">
+  <button data-act="sheet" aria-label="${S.sheet ? 'Hide details' : 'Show details'}" aria-expanded="${S.sheet}" style="display:flex;justify-content:center;align-items:center;width:100%;height:24px;border:0;padding:0;background:none;cursor:pointer"><span style="width:36px;height:5px;border-radius:3px;background:#636366"></span></button>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;height:56px">
+    <div><div style="font-size:22px;font-weight:700;letter-spacing:-.02em">${it.weekday}</div><div style="font-size:14px;color:#a1a1a8">${it.date} at ${it.time}</div></div>
+    <button data-act="save" style="height:36px;padding:0 18px;border:0;border-radius:18px;background:#0A84FF;color:#fff;font-size:15px;font-weight:600;cursor:pointer">${it.onPC ? 'Show in folder' : 'Save to PC'}</button>
+  </div>
+  ${it.video ? `
+  <div style="display:flex;align-items:center;gap:10px;height:44px">
+    ${playBtn(v, 15, '#fff', 'width:36px;height:36px;background:#3a3a3c')}
+    ${now(v, 'width:36px;text-align:right;color:#a1a1a8')}
+    ${track(v, '#48484a', '#fff', 4, true)}
+    ${left(v, 'width:40px;color:#a1a1a8')}
+    <button class="ib" data-act="mute" aria-label="${S.muted ? 'Unmute' : 'Mute'}" style="width:36px;height:36px">${spkIco(S.muted, 20)}</button>
+  </div>` : `
+  <div style="display:flex;align-items:center;justify-content:space-between;height:44px;font-size:14px;color:#a1a1a8">
+    <span>${esc(it.name)}, ${it.size}</span>
+    <button data-act="sheet" style="height:44px;padding:0 4px;border:0;background:none;color:#0A84FF;font-size:15px;cursor:pointer">${S.sheet ? 'Less' : 'Details'}</button>
+  </div>`}
+  <div class="grp" style="margin-top:14px">
+    <div class="r"><span>File</span><span class="v">${esc(it.name)}</span></div>
+    <div class="r"><span>Kind</span><span class="v">${it.kind}</span></div>
+    <div class="r"><span>Size</span><span class="v">${it.size}</span></div>
+    <div class="r"><span>Dimensions</span><span class="v">${it.dims}</span></div>
+    <div class="r"><span>Download</span><span class="v"><span class="dot" style="background:${v.dot}"></span>${v.status}</span></div>
+  </div>
+</div>
+${toast('top:22px;background:rgba(58,58,60,.95)')}`;
+  }
+},
+{
+  name: 'Side inspector', desc: '<b>4. Side inspector, like iPad.</b> Photo on the left, a details panel on the right that\'s always there: when it was taken, size, dimensions, whether it\'s on this PC, and actions. Most practical on a wide PC screen.',
+  bg: '#0d0d0f',
+  html(v) {
+    const it = v.it, bottom = it.video ? 72 : 20, m = fit(it.ar, 732, 720 - 52 - bottom - 20);
+    return `
+<div style="position:absolute;left:0;top:0;width:780px;height:720px">
+  <div class="abs" style="left:0;right:0;top:0;height:52px;padding:0 8px;display:flex;align-items:center;justify-content:space-between">
+    <button class="txtbtn" data-act="close" style="padding-left:2px">${ico(P.back, 24, 2.2)}Library</button>
+    <div style="font-size:13px;color:#a1a1a8">${v.pos}</div>
+    <div style="display:flex">
+      <button class="ib" data-act="prev" aria-label="Previous" ${v.first ? 'disabled' : ''} style="color:#0A84FF">${ico(P.back, 22, 2.2)}</button>
+      <button class="ib" data-act="next" aria-label="Next" ${v.last ? 'disabled' : ''} style="color:#0A84FF">${ico(P.fwd, 22, 2.2)}</button>
+    </div>
+  </div>
+  <div class="abs center" style="left:0;right:0;top:52px;bottom:${bottom}px">${media(v, m.w, m.h, 'a-pop', 'border-radius:6px')}</div>
+  ${it.video ? `
+  <div class="abs" style="left:24px;right:24px;bottom:16px;height:48px;display:flex;align-items:center;gap:10px">
+    ${playBtn(v, 22, '#fff')}
+    ${now(v, 'width:36px;text-align:right;color:#a1a1a8')}
+    ${track(v, '#3a3a3c', '#0A84FF', 4, true)}
+    ${left(v, 'width:40px;color:#a1a1a8')}
+    <button class="ib" data-act="mute" aria-label="${S.muted ? 'Unmute' : 'Mute'}">${spkIco(S.muted, 20)}</button>
+  </div>` : ''}
+</div>
+<div class="a-side" style="position:absolute;right:0;top:0;width:340px;height:720px;padding:26px 20px;background:#1c1c1e;border-left:.5px solid #38383a;overflow-y:auto">
+  <div style="font-size:22px;font-weight:700;letter-spacing:-.02em">${esc(it.name)}</div>
+  <div style="margin-top:2px;font-size:14px;color:#a1a1a8">${it.weekday}, ${it.date} at ${it.time}</div>
+  <div style="margin:22px 0 6px 16px;font-size:13px;color:#8e8e93">Details</div>
+  <div class="grp" style="border-radius:10px">
+    <div class="r"><span>Kind</span><span class="v">${it.kind}</span></div>
+    <div class="r"><span>Size</span><span class="v">${it.size}</span></div>
+    <div class="r"><span>Dimensions</span><span class="v">${it.dims}</span></div>
+  </div>
+  <div style="margin:20px 0 6px 16px;font-size:13px;color:#8e8e93">On this PC</div>
+  <div class="grp" style="border-radius:10px"><div class="r" style="justify-content:flex-start;gap:10px"><span class="dot" style="width:9px;height:9px;background:${v.dot}"></span>${it.onPC ? 'Downloaded' : 'Not downloaded yet'}</div></div>
+  <div class="grp" style="margin-top:20px;border-radius:10px;overflow:hidden">
+    <button class="act" data-act="save">${ico(P.save, 20, 1.9)}${it.onPC ? 'Show in folder' : 'Save to PC'}</button>
+    <button class="act" data-act="heart" aria-pressed="${v.fav}">${heartIco(v.fav, 20)}${v.fav ? 'Remove from Favourites' : 'Add to Favourites'}</button>
+    <button class="act" data-act="copy">${ico(P.copy, 20, 1.9, 'none', '<rect x="8" y="8" width="11" height="12" rx="2"/>')}Copy file name</button>
+  </div>
+  ${S.toast ? `<div role="status" style="margin-top:16px;font-size:13px;color:#a1a1a8;text-align:center">${esc(S.toast)}</div>` : ''}
+</div>`;
+  }
+},
+{
+  name: 'Immersive', desc: '<b>5. Immersive, controls fade away.</b> The photo fills the whole window. Controls disappear after a few seconds and come back when you move the mouse or press a key; click the photo to show or hide them. A paused video shows a big play button.',
+  bg: '#000',
+  html(v) {
+    const it = v.it, m = fit(it.ar, 1120, 720), shown = S.chrome || (it.video && !S.playing);
+    const pe = shown ? 'auto' : 'none';
+    return `
+<button data-act="stage" aria-label="${it.video ? v.playLabel : 'Show or hide controls'}" style="position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;display:flex;align-items:center;justify-content:center;cursor:${shown ? 'default' : 'none'}">${media(v, m.w, m.h, 'a-pop')}</button>
+<div class="fade" data-chrome style="position:absolute;inset:0;pointer-events:none;opacity:${shown ? 1 : 0}">
+  <button class="ib dark" data-act="close" aria-label="Close" style="position:absolute;left:20px;top:20px;pointer-events:${pe}">${ico(P.x, 18, 2.4)}</button>
+  <div class="dark" style="position:absolute;top:26px;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:999px;font-size:13px;font-weight:500;white-space:nowrap">${it.date}, ${it.time}</div>
+  <div style="position:absolute;right:20px;top:20px;display:flex;gap:10px">
+    <button class="ib dark" data-act="heart" aria-label="${v.fav ? 'Remove from Favourites' : 'Add to Favourites'}" aria-pressed="${v.fav}" style="pointer-events:${pe};color:${v.fav ? '#FF375F' : '#fff'}">${heartIco(v.fav, 20)}</button>
+    <button class="ib dark" data-act="save" aria-label="Save to PC" style="pointer-events:${pe}">${ico(P.save, 20, 2)}</button>
+  </div>
+  <button class="ib dark" data-act="prev" aria-label="Previous" ${v.first ? 'disabled' : ''} style="position:absolute;left:20px;top:50%;margin-top:-22px;pointer-events:${pe}">${ico(P.back, 20, 2.4)}</button>
+  <button class="ib dark" data-act="next" aria-label="Next" ${v.last ? 'disabled' : ''} style="position:absolute;right:20px;top:50%;margin-top:-22px;pointer-events:${pe}">${ico(P.fwd, 20, 2.4)}</button>
+  ${it.video ? `
+  <button class="ib" data-act="toggle" data-bigplay aria-label="Play" ${S.playing ? 'hidden' : ''} style="position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;background:rgba(0,0,0,.45);backdrop-filter:blur(24px);pointer-events:${pe}">${solid('M8 4.5v15l12-7.5z', 32, '#fff')}</button>
+  <div class="dark" style="position:absolute;left:40px;right:40px;bottom:24px;height:48px;padding:0 6px;border-radius:24px;display:flex;align-items:center;gap:12px;pointer-events:${pe}">
+    ${playBtn(v, 20, '#fff', 'width:40px;height:40px')}
+    ${now(v, 'width:36px;text-align:right')}
+    ${track(v, 'rgba(255,255,255,.3)', '#fff', 3, false)}
+    ${left(v, 'width:40px;color:rgba(255,255,255,.8)')}
+    <button class="ib" data-act="mute" aria-label="${S.muted ? 'Unmute' : 'Mute'}" style="width:40px;height:40px">${spkIco(S.muted, 20)}</button>
+  </div>` : `
+  <div class="dark" style="position:absolute;bottom:26px;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:999px;font-size:13px;font-weight:500">${v.pos}</div>`}
+</div>
+${toast('top:76px;background:rgba(0,0,0,.65);backdrop-filter:blur(20px)')}`;
+  }
+},
+{
+  name: 'Ambient colour', desc: '<b>6. Ambient colour, like Now Playing.</b> The background glows with the photo\'s own colours and changes as you move between photos. Big, simple controls underneath; videos get an Apple Music-style progress bar.',
+  bg: '#000',
+  html(v) {
+    const it = v.it, m = fit(it.ar, 820, it.video ? 380 : 440);
+    const gb = 'border:.5px solid rgba(255,255,255,.2);background:rgba(255,255,255,.12);backdrop-filter:blur(24px)';
+    return `
+<div aria-hidden="true" class="glow" data-media-glow style="position:absolute;inset:-120px;background:${v.bg};filter:blur(80px) saturate(1.5) brightness(.6);transform:scale(1.1)"></div>
+<div aria-hidden="true" style="position:absolute;inset:0;background:rgba(0,0,0,.22)"></div>
+<button class="ib" data-act="close" aria-label="Close" style="position:absolute;left:20px;top:20px;${gb}">${ico(P.down, 20, 2.4)}</button>
+<div style="position:absolute;right:20px;top:20px;display:flex;gap:10px">
+  <button class="ib" data-act="heart" aria-label="${v.fav ? 'Remove from Favourites' : 'Add to Favourites'}" aria-pressed="${v.fav}" style="${gb};color:${v.fav ? '#FF375F' : '#fff'}">${heartIco(v.fav, 20)}</button>
+  <button class="ib" data-act="info" aria-label="Info" aria-expanded="${S.info}" style="${gb}">${infoIco(20)}</button>
+</div>
+<div class="abs" style="left:0;right:0;top:60px;bottom:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px">
+  ${media(v, m.w, m.h, 'a-rise', 'border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.55)')}
+  <div style="width:560px;text-align:center">
+    <div style="font-size:21px;font-weight:700;letter-spacing:-.02em">${it.weekday}, ${it.short}</div>
+    <div style="margin-top:2px;font-size:14px;color:rgba(255,255,255,.72)">${esc(it.name)}, ${it.time}</div>
+  </div>
+  ${it.video ? `
+  <div style="width:560px">
+    <div style="display:flex">${track(v, 'rgba(255,255,255,.26)', 'rgba(255,255,255,.92)', 7, false)}</div>
+    <div style="display:flex;justify-content:space-between;color:rgba(255,255,255,.68)">${now(v)}${left(v)}</div>
+  </div>` : ''}
+  <div style="display:flex;align-items:center;gap:36px">
+    <button class="ib" data-act="prev" aria-label="Previous" ${v.first ? 'disabled' : ''} style="width:52px;height:52px">${solid(P.prevD, 30)}</button>
+    ${it.video ? playBtn(v, 44, '#fff', 'width:64px;height:64px') : `<button data-act="save" style="height:44px;padding:0 22px;border:0;border-radius:22px;background:#fff;color:#000;font-size:15px;font-weight:600;cursor:pointer">Save to PC</button>`}
+    <button class="ib" data-act="next" aria-label="Next" ${v.last ? 'disabled' : ''} style="width:52px;height:52px">${solid(P.nextD, 30)}</button>
+  </div>
+</div>
+${S.info ? `<div class="abs" style="right:20px;top:74px;width:270px;padding:14px 18px;border-radius:18px;${gb};background:rgba(30,30,34,.6);font-size:13px;line-height:1.55;color:rgba(255,255,255,.82)">${infoRows(v)}</div>` : ''}
+${toast('top:26px;background:rgba(30,30,34,.7);backdrop-filter:blur(24px)')}`;
+  }
+}
+];
+
+// ---------- viewer ----------
+const ov = document.getElementById('ov');
+function render() {
+  if (S.open == null) { ov.hidden = true; ov.innerHTML = ''; return; }
+  const a = document.activeElement, keep = a && ov.contains(a) && a !== ov ? (a.dataset.act ? `[data-act="${a.dataset.act}"]${a.dataset.i ? `[data-i="${a.dataset.i}"]` : ''}` : (a.dataset.range !== undefined ? '[data-range]' : null)) : null;
+  const st = STYLES[S.style], v = view();
+  ov.hidden = false;
+  ov.style.cssText = 'background:' + st.bg;
+  ov.setAttribute('aria-label', v.it.name);
+  ov.className = entering ? 'enter' : '';
+  ov.innerHTML = st.html(v);
+  entering = false;
+  if (keep) { const el = ov.querySelector(keep); if (el) el.focus(); else ov.focus(); }
+}
+function tick() {
+  if (S.open == null) return;
+  const v = view();
+  ov.querySelectorAll('[data-media]').forEach((el) => { el.style.background = v.bg; });
+  ov.querySelectorAll('[data-media-glow]').forEach((el) => { el.style.background = v.bg; });
+  ov.querySelectorAll('[data-fill]').forEach((el) => { el.style.width = v.pct + '%'; });
+  ov.querySelectorAll('[data-knob],[data-head]').forEach((el) => { el.style.left = v.pct + '%'; });
+  ov.querySelectorAll('[data-now]').forEach((el) => { el.textContent = v.now; });
+  ov.querySelectorAll('[data-left]').forEach((el) => { el.textContent = v.left; });
+  ov.querySelectorAll('[data-range]').forEach((el) => { if (document.activeElement !== el || !dragging) el.value = S.t; });
+  ov.querySelectorAll('[data-play]').forEach((el) => { el.innerHTML = solid(S.playing ? P.pause : P.play, +el.dataset.size, el.dataset.color); el.setAttribute('aria-label', v.playLabel); });
+  ov.querySelectorAll('[data-bigplay]').forEach((el) => { el.hidden = S.playing; });
+  if (S.style === 4) {
+    const shown = S.chrome || (v.it.video && !S.playing), c = ov.querySelector('[data-chrome]');
+    if (c && c.style.opacity !== (shown ? '1' : '0')) render();
+  }
+}
+let dragging = false;
+function openItem(i) {
+  const it = ITEMS[i];
+  entering = S.open == null;
+  Object.assign(S, { open: i, t: 0, playing: it.video && !reduced(), chrome: true });
+  lastMove = Date.now();
+  grid.select([i], i);
+  render();
+  if (!ov.contains(document.activeElement) || document.activeElement === ov) ov.focus();
+}
+function closeViewer() {
+  const i = S.open;
+  Object.assign(S, { open: null, playing: false, info: false, sheet: false });
+  render();
+  grid.focusTile(i);
+}
+function step(d) { if (S.open == null) return; const i = Math.max(0, Math.min(ITEMS.length - 1, S.open + d)); if (i !== S.open) openItem(i); }
+function togglePlay() {
+  const it = ITEMS[S.open]; if (!it || !it.video) return;
+  if (!S.playing && S.t >= it.dur) { S.t = 0; S.playing = true; } else S.playing = !S.playing;
+  lastMove = Date.now();
+  tick();
+}
+function flash(msg) { clearTimeout(toastTimer); S.toast = msg; render(); toastTimer = setTimeout(() => { S.toast = ''; render(); }, 1800); }
+const ACT = {
+  close: closeViewer, prev: () => step(-1), next: () => step(1), toggle: togglePlay,
+  mute: () => { S.muted = !S.muted; render(); },
+  heart: () => { S.fav[S.open] = !S.fav[S.open]; render(); },
+  info: () => { S.info = !S.info; render(); },
+  sheet: () => { S.sheet = !S.sheet; render(); },
+  save: () => flash(ITEMS[S.open].onPC && (S.style === 2 || S.style === 3) ? 'Opening its folder' : 'Saving to your Astryx folder'),
+  copy: () => flash('File name copied'),
+  pick: (el) => openItem(+el.dataset.i),
+  stage: () => { if (ITEMS[S.open].video) togglePlay(); else { S.chrome = !S.chrome; lastMove = Date.now(); render(); } }
+};
+ov.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (el && ov.contains(el) && !el.disabled) ACT[el.dataset.act](el); });
+ov.addEventListener('input', (e) => { if (e.target.dataset.range !== undefined) { S.t = +e.target.value; dragging = true; tick(); dragging = false; } });
+ov.addEventListener('pointermove', () => { kbInViewer = false; lastMove = Date.now(); if (S.style === 4 && !S.chrome) { S.chrome = true; render(); } });
+ov.addEventListener('keydown', (e) => {
+  const k = e.key, onRange = e.target.type === 'range';
+  kbInViewer = true; lastMove = Date.now();
+  if (S.style === 4 && !S.chrome) { S.chrome = true; render(); }
+  if (k === 'Escape') { e.preventDefault(); if (S.style === 2 && S.sheet) { S.sheet = false; render(); } else closeViewer(); }
+  else if (k === 'ArrowRight' && !onRange) { e.preventDefault(); step(1); }
+  else if (k === 'ArrowLeft' && !onRange) { e.preventDefault(); step(-1); }
+  else if (k === 'ArrowUp' && !onRange && S.style === 2) { e.preventDefault(); S.sheet = true; render(); }
+  else if (k === 'ArrowDown' && !onRange && S.style === 2) { e.preventDefault(); S.sheet = false; render(); }
+  else if (k === ' ' && e.target === ov) { e.preventDefault(); togglePlay(); }
+});
+setInterval(() => {
+  if (S.open == null) return;
+  const it = ITEMS[S.open];
+  if (S.playing) { S.t = Math.min(it.dur, S.t + 0.1); if (S.t >= it.dur) S.playing = false; tick(); }
+  if (S.style === 4 && S.chrome) {
+    const a = document.activeElement, focusInside = kbInViewer && a && a !== ov && ov.contains(a);
+    if (!focusInside && !(it.video && !S.playing) && Date.now() - lastMove > 2600) { S.chrome = false; render(); }
+  }
+}, 100);
+
+// ---------- library grid with drag-select ----------
+const grid = (() => {
+  const area = document.getElementById('area'), band = document.getElementById('band'), status = document.getElementById('gstatus');
+  let sel = new Set(), focus = 0, anchor = 0, drag = null;
+  const months = [['November 2026', ITEMS.slice(0, 11)], ['December 2026', ITEMS.slice(11)]];
+  area.insertAdjacentHTML('afterbegin', months.map(([name, list]) => `<div class="month"><h3>${name}</h3><div class="tiles">${list.map((it) => `
+    <button class="tile" data-tile="${it.i}" tabindex="${it.i === 0 ? 0 : -1}" aria-pressed="false" aria-label="${it.name}${it.video ? ', video, ' + clock(it.dur) : ''}" style="background:${scene(it, 0)}">
+      ${it.video ? `<span class="dur">${solid('M7 4.5v15l12.5-7.5z', 9, '#fff')}${clock(it.dur)}</span>` : ''}
+      <span class="wash"></span><span class="check">${ico(P.check, 11, 3.5)}</span>
+    </button>`).join('')}</div></div>`).join(''));
+  const tiles = [...area.querySelectorAll('[data-tile]')];
+  const scale = () => area.getBoundingClientRect().width / area.offsetWidth || 1;
+  function paint() {
+    tiles.forEach((el, i) => el.setAttribute('aria-pressed', sel.has(i) ? 'true' : 'false'));
+    status.textContent = sel.size ? (sel.size === 1 ? '1 selected' : sel.size + ' selected') : 'Drag to select, double-click to open';
+  }
+  function select(list, a) { sel = new Set(list); if (a != null) { anchor = a; focus = a; } paint(); }
+  function focusTile(i) {
+    if (i == null) return;
+    focus = i;
+    tiles.forEach((el, k) => (el.tabIndex = k === i ? 0 : -1));
+    tiles[i].focus();
+  }
+  const range = (a, b) => { const out = []; for (let k = Math.min(a, b); k <= Math.max(a, b); k++) out.push(k); return out; };
+  const root = area.parentElement;
+  root.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    area.classList.remove('kb');
+    const r = area.getBoundingClientRect();
+    const hit = e.target.closest('[data-tile]');
+    const add = e.ctrlKey || e.metaKey;
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false, add, shift: e.shiftKey, base: add ? new Set(sel) : new Set(),
+      hit: hit ? +hit.dataset.tile : null, r, rects: tiles.map((el) => el.getBoundingClientRect()) };
+  });
+  root.addEventListener('pointermove', (e) => {
+    const d = drag; if (!d) return;
+    if (!d.moved) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return; d.moved = true; try { root.setPointerCapture(d.id); } catch (_) {} }
+    const x1 = Math.min(e.clientX, d.x), y1 = Math.min(e.clientY, d.y), x2 = Math.max(e.clientX, d.x), y2 = Math.max(e.clientY, d.y);
+    const inBand = [];
+    d.rects.forEach((b, i) => { if (b.left < x2 && b.right > x1 && b.top < y2 && b.bottom > y1) inBand.push(i); });
+    if (d.add) { const s = new Set(d.base); inBand.forEach((i) => (s.has(i) ? s.delete(i) : s.add(i))); sel = s; } else sel = new Set(inBand);
+    const k = scale();
+    Object.assign(band.style, { display: 'block', left: (x1 - d.r.left) / k + 'px', top: (y1 - d.r.top) / k + 'px', width: (x2 - x1) / k + 'px', height: (y2 - y1) / k + 'px' });
+    paint();
+  });
+  const end = () => {
+    const d = drag; drag = null; if (!d) return;
+    try { root.releasePointerCapture(d.id); } catch (_) {}
+    band.style.display = 'none';
+    if (d.moved) return;
+    const i = d.hit;
+    if (i == null) { if (!d.add) select([]); return; }
+    if (d.shift) select(d.add ? [...sel, ...range(anchor, i)] : range(anchor, i));
+    else if (d.add) { sel.has(i) ? sel.delete(i) : sel.add(i); anchor = i; paint(); }
+    else select([i], i);
+    focus = i; tiles.forEach((el, k) => (el.tabIndex = k === i ? 0 : -1));
+  };
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
+  area.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-tile]'); if (t) openItem(+t.dataset.tile); });
+  area.addEventListener('keydown', (e) => {
+    const k = e.key, ctrl = e.ctrlKey || e.metaKey, moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 };
+    area.classList.add('kb');
+    if (moves[k] != null) {
+      e.preventDefault();
+      const i = Math.max(0, Math.min(ITEMS.length - 1, focus + moves[k]));
+      if (e.shiftKey) select(range(anchor, i)); else if (!ctrl) select([i], i);
+      focusTile(i);
+    } else if (k === 'Enter') { e.preventDefault(); openItem(focus); }
+    else if (k === ' ') { e.preventDefault(); sel.has(focus) ? sel.delete(focus) : sel.add(focus); anchor = focus; paint(); }
+    else if (ctrl && k.toLowerCase() === 'a') { e.preventDefault(); select(ITEMS.map((x) => x.i)); }
+    else if (k === 'Escape') select([]);
+  });
+  paint();
+  return { select, focusTile };
+})();
+
+// ---------- page: tabs, quick buttons, fit to window ----------
+const tabsEl = document.getElementById('tabs'), desc = document.getElementById('desc');
+tabsEl.innerHTML = STYLES.map((s, i) => `<button class="tab" role="tab" data-style="${i}" aria-selected="${i === S.style}">${i + 1}. ${s.name}</button>`).join('');
+function setStyle(i) {
+  S.style = i; S.info = false; S.sheet = false; S.chrome = true; lastMove = Date.now();
+  tabsEl.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(+b.dataset.style === i)));
+  desc.innerHTML = STYLES[i].desc;
+  if (S.open != null) { entering = true; render(); }
+}
+tabsEl.addEventListener('click', (e) => { const b = e.target.closest('.tab'); if (b) setStyle(+b.dataset.style); });
+tabsEl.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const i = (S.style + (e.key === 'ArrowRight' ? 1 : STYLES.length - 1)) % STYLES.length;
+  setStyle(i); tabsEl.querySelector(`[data-style="${i}"]`).focus();
+});
+document.getElementById('openPhoto').addEventListener('click', () => openItem(6));
+document.getElementById('openVideo').addEventListener('click', () => openItem(3));
+function fitStage() {
+  const top = document.getElementById('top').offsetHeight, box = document.getElementById('box'), stage = document.getElementById('stage');
+  const s = Math.max(0.45, Math.min((innerWidth - 48) / 1120, (innerHeight - top - 20) / 720, 1.5));
+  stage.style.transform = `scale(${s})`;
+  box.style.width = 1120 * s + 'px'; box.style.height = 720 * s + 'px';
+}
+addEventListener('resize', fitStage);
+setStyle(0);
+fitStage();
+document.fonts && document.fonts.ready.then(fitStage);
+</script>
+</body>
+</html>

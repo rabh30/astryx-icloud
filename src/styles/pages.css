@@ -3,6 +3,13 @@
 /* ---------- grid ---------- */
 .grid-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
 .grid-scroll { flex: 1; min-height: 0; padding-bottom: 120px; position: relative; }
+.grid-scroll { user-select: none; -webkit-user-select: none; }
+.grid-scroll[data-dragging] .tile { pointer-events: none; }
+.drag-band {
+  position: absolute; z-index: 3; pointer-events: none; border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 90%, transparent);
+}
 .grid-loading { position: absolute; inset: 0; display: grid; place-items: center; }
 .month-head, .tile-row { position: absolute; left: 0; right: 0; top: 0; }
 .month-head { display: flex; align-items: flex-end; justify-content: space-between; padding-bottom: 10px; }

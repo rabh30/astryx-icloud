@@ -105,7 +105,7 @@ def serve_http(engine: Engine, port: int) -> None:
                 q.put(payload)
 
     engine.bus.subscribe(broadcast)
-    allowed_roots = [engine.paths.thumbs.resolve()]
+    allowed_roots = [engine.paths.thumbs.resolve(), engine.paths.media.resolve()]
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:  # quiet
@@ -180,14 +180,33 @@ def serve_http(engine: Engine, port: int) -> None:
                 if not any(str(target).startswith(str(root)) for root in allowed_roots) or not target.is_file():
                     self.send_error(404)
                     return
+                import mimetypes
+
                 data = target.read_bytes()
-                self.send_response(200)
+                kind = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+                start, end = 0, len(data) - 1
+                ranged = self.headers.get("Range", "")
+                if ranged.startswith("bytes="):
+                    a, _, b = ranged[6:].split(",")[0].partition("-")
+                    try:
+                        start = int(a) if a else max(0, len(data) - int(b))
+                        end = min(int(b), len(data) - 1) if a and b else end
+                    except ValueError:
+                        start, end = 0, len(data) - 1
+                body = data[start:end + 1]
+                self.send_response(206 if ranged else 200)
                 self._cors()
-                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Type", kind)
+                self.send_header("Accept-Ranges", "bytes")
+                if ranged:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
                 self.send_header("Cache-Control", "max-age=86400")
-                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(data)
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    pass
                 return
             self.send_error(404)
 

@@ -16,6 +16,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "motion": "full",  # full | reduced
     # What the Overview shows while the library is being read
     "readingAnimation": "years",  # years | ring | rain | mosaic | orbit | scan | quiet | stacks | off
+    # How a photo or video looks when opened from the grid
+    "viewerStyle": "classic",  # classic | glass | sheet | inspector | immersive | ambient
     # Downloads
     "destination": "",
     "concurrency": 6,
@@ -67,6 +69,10 @@ class AppPaths:
     @property
     def thumbs(self) -> Path:
         return self.root / "cache" / "thumbs"
+
+    @property
+    def media(self) -> Path:
+        return self.root / "cache" / "media"
 
     @property
     def logs(self) -> Path:

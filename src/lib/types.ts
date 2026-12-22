@@ -4,11 +4,13 @@ export type ThemeId = "glass" | "neu" | "vibrant" | "swiss" | "aurora" | "oled";
 export type ModePref = "light" | "dark" | "system";
 
 export type ReadingStyle = "years" | "ring" | "rain" | "mosaic" | "orbit" | "scan" | "quiet" | "stacks" | "off";
+export type ViewerStyle = "classic" | "glass" | "sheet" | "inspector" | "immersive" | "ambient";
 export interface Settings {
   theme: ThemeId;
   mode: ModePref;
   motion: "full" | "reduced";
   readingAnimation: ReadingStyle;
+  viewerStyle: ViewerStyle;
   destination: string;
   concurrency: number;
   speedLimitMbps: number;
@@ -261,6 +263,9 @@ export type EngineEvent =
   | { name: "library.sync"; data: SyncState }
   | { name: "library.changed"; data: Record<string, never> }
   | { name: "thumbs.ready"; data: { items: { id: string; path: string }[] } }
+  | { name: "media.ready"; data: { id: string; path: string; kind: string } }
+  | { name: "media.progress"; data: { id: string; done: number; total: number } }
+  | { name: "media.failed"; data: { id: string; message: string } }
   | { name: "job.progress"; data: JobSnapshot }
   | { name: "job.finished"; data: { id: string; status: string; failed?: number; title?: string } }
   | { name: "job.batchDone"; data: { id: string; batch: number; of: number } }

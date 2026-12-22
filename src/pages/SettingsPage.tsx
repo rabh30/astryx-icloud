@@ -8,6 +8,7 @@ import { openFolder, pickFolder } from "../lib/native";
 import { THEMES, withThemeTransition } from "../lib/themes";
 import type { Layout, ModePref, ReadingStyle, Settings, ThemeId } from "../lib/types";
 import { READING_STYLES, ReadingPreview } from "../features/reading/ReadingShow";
+import { ViewerPicker } from "../features/viewer/ViewerPicker";
 import { useApp } from "../store/app";
 import { updates, useUpdates } from "../store/updates";
 import { isTauri } from "../lib/engine";
@@ -74,6 +75,7 @@ export function SettingsPage({ section }: { section?: string }) {
               </Row>
               {THEMES.find((t) => t.id === s.theme)?.note && <p className="motion-note">{THEMES.find((t) => t.id === s.theme)!.note}</p>}
               <ReadingPicker value={s.readingAnimation ?? "years"} onPick={(readingAnimation) => void set({ readingAnimation })} />
+              <ViewerPicker value={s.viewerStyle ?? "classic"} onPick={(viewerStyle) => void set({ viewerStyle })} />
             </Card>
 
             <Card id="downloads" title="Downloads">

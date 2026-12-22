@@ -1,0 +1,292 @@
+/**
+ * Video playback for the viewer: a small controller around the <video> element, play and mute
+ * buttons, and the progress bar. Hovering the bar shows a preview of that moment above the pointer
+ * (taken from a second, hidden copy of the video, so the one playing isn't disturbed). The Classic
+ * style's bar is a strip of frames from the clip, as on iPhone.
+ */
+import { Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { clock } from "../../lib/format";
+
+let mutedPref = false;
+
+export interface VideoCtl {
+  attach: (el: HTMLVideoElement | null) => void;
+  playing: boolean;
+  time: number;
+  duration: number;
+  muted: boolean;
+  toggle: () => void;
+  seek: (t: number) => void;
+  skip: (d: number) => void;
+  setMuted: (m: boolean) => void;
+}
+
+export function useVideo(src: string | undefined, knownDuration: number): VideoCtl {
+  const [el, setEl] = useState<HTMLVideoElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(knownDuration);
+  const [muted, setMutedState] = useState(mutedPref);
+
+  useEffect(() => {
+    setTime(0);
+    setPlaying(false);
+    setDuration(knownDuration);
+  }, [src, knownDuration]);
+
+  useEffect(() => {
+    if (!el) return;
+    el.muted = mutedPref;
+    let raf = 0;
+    const tick = () => {
+      setTime(el.currentTime);
+      if (!el.paused) raf = requestAnimationFrame(tick);
+    };
+    const onPlay = () => { setPlaying(true); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
+    const onPause = () => { setPlaying(false); setTime(el.currentTime); };
+    const onMeta = () => { if (Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration); };
+    const onSeeked = () => setTime(el.currentTime);
+    const onVolume = () => setMutedState(el.muted);
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("ended", onPause);
+    el.addEventListener("loadedmetadata", onMeta);
+    el.addEventListener("seeked", onSeeked);
+    el.addEventListener("volumechange", onVolume);
+    onMeta();
+    // Opened videos start playing, as on iPhone.
+    void el.play().catch(() => {});
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("ended", onPause);
+      el.removeEventListener("loadedmetadata", onMeta);
+      el.removeEventListener("seeked", onSeeked);
+      el.removeEventListener("volumechange", onVolume);
+    };
+  }, [el]);
+
+  const toggle = useCallback(() => {
+    if (!el) return;
+    if (el.paused) {
+      if (el.ended) el.currentTime = 0;
+      void el.play().catch(() => {});
+    } else el.pause();
+  }, [el]);
+  const seek = useCallback((t: number) => {
+    if (!el) return;
+    const d = Number.isFinite(el.duration) ? el.duration : duration;
+    el.currentTime = Math.max(0, Math.min(d || 0, t));
+    setTime(el.currentTime);
+  }, [el, duration]);
+  const skip = useCallback((d: number) => el && seek(el.currentTime + d), [el, seek]);
+  const setMuted = useCallback((m: boolean) => {
+    mutedPref = m;
+    setMutedState(m);
+    if (el) el.muted = m;
+  }, [el]);
+
+  return { attach: setEl, playing, time, duration, muted, toggle, seek, skip, setMuted };
+}
+
+// ---- buttons -----------------------------------------------------------------
+export function PlayButton({ ctl, size = 22, className = "mv-ib", style, color }: {
+  ctl: VideoCtl; size?: number; className?: string; style?: CSSProperties; color?: string;
+}) {
+  const Icon = ctl.playing ? Pause : Play;
+  return (
+    <button type="button" className={className} style={style} aria-label={ctl.playing ? "Pause" : "Play"} onClick={ctl.toggle}>
+      <Icon size={size} fill={color ?? "currentColor"} strokeWidth={0} color={color} style={ctl.playing ? undefined : { marginLeft: size * 0.1 }} />
+    </button>
+  );
+}
+
+export function MuteButton({ ctl, size = 21, className = "mv-ib", style }: { ctl: VideoCtl; size?: number; className?: string; style?: CSSProperties }) {
+  const Icon = ctl.muted ? VolumeX : Volume2;
+  return (
+    <button type="button" className={className} style={style} aria-label={ctl.muted ? "Unmute" : "Mute"} aria-pressed={ctl.muted} onClick={() => ctl.setMuted(!ctl.muted)}>
+      <Icon size={size} strokeWidth={1.9} />
+    </button>
+  );
+}
+
+export function Now({ ctl, className = "mv-time", style }: { ctl: VideoCtl; className?: string; style?: CSSProperties }) {
+  return <span className={className} style={style}>{clock(ctl.time)}</span>;
+}
+export function Left({ ctl, className = "mv-time", style }: { ctl: VideoCtl; className?: string; style?: CSSProperties }) {
+  return <span className={className} style={style}>-{clock(Math.max(0, ctl.duration - ctl.time))}</span>;
+}
+
+// ---- frames from a hidden copy of the video ------------------------------------
+/** A muted, never-shown copy of the video, used to grab frames without touching playback. */
+function useShadowVideo(src: string | undefined) {
+  const [v, setV] = useState<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    if (!src) return;
+    const el = document.createElement("video");
+    el.muted = true;
+    el.preload = "auto";
+    el.playsInline = true;
+    el.src = src;
+    setV(el);
+    return () => {
+      el.removeAttribute("src");
+      el.load();
+      setV(null);
+    };
+  }, [src]);
+  return v;
+}
+
+function whenReady(v: HTMLVideoElement): Promise<void> {
+  if (v.readyState >= 1) return Promise.resolve();
+  return new Promise((res) => v.addEventListener("loadedmetadata", () => res(), { once: true }));
+}
+
+function seekTo(v: HTMLVideoElement, t: number): Promise<void> {
+  return new Promise((res) => {
+    const done = () => { v.removeEventListener("seeked", done); res(); };
+    v.addEventListener("seeked", done);
+    v.currentTime = t;
+    window.setTimeout(done, 1500);
+  });
+}
+
+/** Draw the frame with "cover" cropping, so it fills the canvas whatever the clip's shape. */
+function drawCover(ctx: CanvasRenderingContext2D, v: HTMLVideoElement, w: number, h: number) {
+  const vw = v.videoWidth || w;
+  const vh = v.videoHeight || h;
+  const s = Math.max(w / vw, h / vh);
+  const dw = vw * s;
+  const dh = vh * s;
+  try { ctx.drawImage(v, (w - dw) / 2, (h - dh) / 2, dw, dh); } catch { /* not decodable yet */ }
+}
+
+/** Frames along the clip, for Classic's strip. */
+function FrameStrip({ src, n = 12 }: { src?: string; n?: number }) {
+  const v = useShadowVideo(src);
+  const refs = useRef<(HTMLCanvasElement | null)[]>([]);
+  useEffect(() => {
+    if (!v) return;
+    let live = true;
+    (async () => {
+      await whenReady(v);
+      const d = v.duration || 0;
+      for (let k = 0; k < n && live; k++) {
+        await seekTo(v, Math.min(d - 0.05, (d * (k + 0.5)) / n));
+        const c = refs.current[k];
+        const ctx = c?.getContext("2d");
+        if (live && c && ctx) drawCover(ctx, v, c.width, c.height);
+      }
+    })();
+    return () => { live = false; };
+  }, [v, n]);
+  return (
+    <div className="mv-frames" aria-hidden>
+      {Array.from({ length: n }, (_, k) => <canvas key={k} width={72} height={44} ref={(c) => { refs.current[k] = c; }} />)}
+    </div>
+  );
+}
+
+// ---- the progress bar ---------------------------------------------------------
+export function Scrubber({ ctl, src, variant = "line", rail, fill, height = 4, knob = false, className = "" }: {
+  ctl: VideoCtl; src?: string;
+  variant?: "line" | "frames";
+  rail?: string; fill?: string; height?: number; knob?: boolean; className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const shadow = useShadowVideo(src);
+  const [hover, setHover] = useState<{ x: number; t: number } | null>(null);
+  const [ar, setAr] = useState(16 / 9);
+  const dragging = useRef(false);
+  const busy = useRef(false);
+  const want = useRef<number | null>(null);
+  const pct = ctl.duration ? Math.min(100, (ctl.time / ctl.duration) * 100) : 0;
+
+  // Seek the hidden copy to wherever the pointer is, dropping the in-between spots when it moves fast.
+  const preview = useCallback(async (t: number) => {
+    want.current = t;
+    if (!shadow || busy.current) return;
+    busy.current = true;
+    try {
+      await whenReady(shadow);
+      if (shadow.videoWidth) setAr(shadow.videoWidth / shadow.videoHeight);
+      while (want.current != null) {
+        const next = want.current;
+        want.current = null;
+        await seekTo(shadow, next);
+        const c = canvas.current;
+        const ctx = c?.getContext("2d");
+        if (c && ctx) drawCover(ctx, shadow, c.width, c.height);
+      }
+    } finally {
+      busy.current = false;
+    }
+  }, [shadow]);
+
+  const at = (clientX: number) => {
+    const r = ref.current!.getBoundingClientRect();
+    const x = Math.max(0, Math.min(r.width, clientX - r.left));
+    return { x, t: ctl.duration ? (x / r.width) * ctl.duration : 0, w: r.width };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const p = at(e.clientX);
+    setHover({ x: p.x, t: p.t });
+    void preview(p.t);
+    if (dragging.current) ctl.seek(p.t);
+  };
+
+  const w = ref.current?.clientWidth ?? 0;
+  const bubbleW = 168;
+  const left = hover ? Math.max(bubbleW / 2, Math.min(w - bubbleW / 2, hover.x)) : 0;
+  return (
+    <div
+      ref={ref}
+      className={`mv-scrub ${className}`}
+      data-variant={variant}
+      role="slider"
+      tabIndex={0}
+      aria-label="Playback position"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(ctl.duration)}
+      aria-valuenow={Math.round(ctl.time)}
+      aria-valuetext={`${clock(ctl.time)} of ${clock(ctl.duration)}`}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        dragging.current = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        ctl.seek(at(e.clientX).t);
+      }}
+      onPointerMove={onMove}
+      onPointerUp={() => { dragging.current = false; }}
+      onPointerLeave={() => { if (!dragging.current) setHover(null); }}
+      onLostPointerCapture={() => { dragging.current = false; setHover(null); }}
+      onKeyDown={(e) => {
+        const step = { ArrowLeft: -5, ArrowRight: 5, ArrowDown: -5, ArrowUp: 5 }[e.key];
+        if (step) { e.preventDefault(); e.stopPropagation(); ctl.skip(step); }
+        if (e.key === "Home") { e.preventDefault(); e.stopPropagation(); ctl.seek(0); }
+        if (e.key === "End") { e.preventDefault(); e.stopPropagation(); ctl.seek(ctl.duration); }
+      }}
+    >
+      {variant === "frames" ? (
+        <>
+          <FrameStrip src={src} />
+          <div className="mv-head" style={{ left: `${pct}%` }} />
+        </>
+      ) : (
+        <>
+          <div className="mv-rail" style={{ height, borderRadius: height, background: rail }} />
+          <div className="mv-fill" style={{ height, borderRadius: height, background: fill, width: `${pct}%` }} />
+          {knob && <div className="mv-knob" style={{ left: `${pct}%` }} />}
+        </>
+      )}
+      <div className="mv-peek" data-on={hover != null} style={{ left }} aria-hidden>
+        <canvas ref={canvas} width={bubbleW * 2} height={Math.round((bubbleW * 2) / ar)} style={{ width: bubbleW, height: Math.round(bubbleW / ar) }} />
+        <span>{hover ? clock(hover.t) : ""}</span>
+      </div>
+    </div>
+  );
+}

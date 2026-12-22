@@ -516,3 +516,48 @@ def test_expired_preview_links_that_looked_fresh_are_renewed(synced, monkeypatch
     before = synced._backend.lookups
     synced.thumbs_request(ids)
     wait_for(lambda: synced._backend.lookups > before, 10)  # tried, failed, renewed in bulk
+
+
+# ---- viewer ---------------------------------------------------------------------
+def _open_media(engine, aid, timeout=20):
+    wait_for(lambda: engine.media_open(aid)["state"] == "ready", timeout)
+    return engine.media_open(aid)
+
+
+def _first(engine, kind):
+    return engine.db.scalar("SELECT id FROM assets WHERE kind=? AND hidden=0 AND deleted=0 ORDER BY created LIMIT 1", (kind,))
+
+
+def test_viewer_gets_a_display_jpeg_for_a_photo(synced):
+    from PIL import Image
+
+    r = _open_media(synced, _first(synced, "photo"))
+    assert r["kind"] == "photo" and r["path"].endswith(".jpg")
+    with Image.open(r["path"]) as img:
+        assert img.format == "JPEG" and max(img.size) <= 2560
+
+
+def test_viewer_gets_a_playable_video(synced):
+    from pathlib import Path
+
+    r = _open_media(synced, _first(synced, "video"))
+    data = Path(r["path"]).read_bytes()
+    assert r["path"].endswith(".mp4") and data[4:8] == b"ftyp"
+
+
+def test_viewer_uses_the_copy_on_this_pc_without_asking_icloud(synced, tmp_path):
+    aid = _first(synced, "photo")
+    job = run_job(synced, {"photos": {"assets": [aid]}}, tmp_path / "out")
+    wait_job(synced, job)
+    before = synced._backend.lookups
+    r = _open_media(synced, aid)
+    assert r["local"] and r["path"].endswith(".jpg")
+    assert synced._backend.lookups == before
+
+
+def test_signing_out_empties_the_viewer_cache(synced):
+    from pathlib import Path
+
+    r = _open_media(synced, _first(synced, "photo"))
+    synced.auth_sign_out(forget=True)
+    assert not Path(r["path"]).exists()
