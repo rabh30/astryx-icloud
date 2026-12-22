@@ -1,3 +1,3 @@
 """Astryx engine: indexes an iCloud account and downloads it in original quality."""
 
-__version__ = "1.6.3"
+__version__ = "1.6.4"

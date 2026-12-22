@@ -316,7 +316,9 @@ export function Scrubber({ ctl, src, variant = "line", rail, fill, height = 4, k
   };
 
   const w = ref.current?.clientWidth ?? 0;
-  const bubbleW = 84;
+  // Same height for every video (what a 9:16 portrait clip gets at 84 px wide); landscape clips grow wider.
+  const bubbleH = 150;
+  const bubbleW = Math.round(bubbleH * ar);
   const left = hover ? Math.max(bubbleW / 2, Math.min(w - bubbleW / 2, hover.x)) : 0;
   return (
     <div
@@ -360,7 +362,7 @@ export function Scrubber({ ctl, src, variant = "line", rail, fill, height = 4, k
         </>
       )}
       <div className="mv-peek" data-on={hover != null} style={{ left }} aria-hidden>
-        <canvas ref={canvas} width={bubbleW * 2} height={Math.round((bubbleW * 2) / ar)} style={{ width: bubbleW, height: Math.round(bubbleW / ar) }} />
+        <canvas ref={canvas} width={bubbleW * 2} height={bubbleH * 2} style={{ width: bubbleW, height: bubbleH }} />
         <span>{hover ? clock(hover.t) : ""}</span>
       </div>
     </div>
