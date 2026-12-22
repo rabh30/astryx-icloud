@@ -35,6 +35,11 @@ class Engine:
         if hasattr(self._backend, "master_of"):
             self._backend.master_of = lambda aid: self.db.scalar("SELECT master_id FROM assets WHERE id=?", (aid,))
         self.index = LibraryIndex(self.db, getter, self.bus)
+        if not demo and not self.db.get_kv("fix.videoDurationMs"):
+            # Before 1.4.0 iCloud's millisecond video lengths were saved as seconds (a 44 s clip showed
+            # as 12 hours). Put the saved ones right once; new reads store seconds.
+            self.db.execute("UPDATE assets SET duration = duration / 1000.0 WHERE kind='video' AND duration > 0")
+            self.db.set_kv("fix.videoDurationMs", True)
         self.thumbs = ThumbCache(paths.thumbs, self.db, getter, self.bus, self.index)
         self.planner = Planner(self.db, self.index, getter)
         self.jobs = JobManager(self.db, self.settings, self.bus, self.index, self.planner, getter)
@@ -175,21 +180,21 @@ class Engine:
         if not self.signed_in:
             raise BackendError("signed_out", "Sign in to your Apple ID first.")
 
-    def library_sync(self) -> dict[str, Any]:
+    def library_sync(self, mode: str = "full") -> dict[str, Any]:
         self._need_auth()
-        return self.index.start_sync()
+        return self.index.start_sync(mode)
 
     def library_cancel(self) -> dict[str, Any]:
         self.index.cancel_sync()
         return {"ok": True}
 
     def library_timeline(self, scope: str = "library", kind: str = "all", search: str = "",
-                         fresh: bool = False) -> dict[str, Any]:
-        return self.index.timeline(scope, kind, search, fresh)
+                         fresh: bool = False, order: str = "desc") -> dict[str, Any]:
+        return self.index.timeline(scope, kind, search, fresh, order)
 
     def library_assets(self, scope: str = "library", kind: str = "all", offset: int = 0, limit: int = 300,
-                       search: str = "", fresh: bool = False) -> dict[str, Any]:
-        return self.index.assets(scope, kind, offset, min(int(limit), 2000), search=search, fresh=fresh)
+                       search: str = "", fresh: bool = False, order: str = "desc") -> dict[str, Any]:
+        return self.index.assets(scope, kind, offset, min(int(limit), 2000), search=search, fresh=fresh, order=order)
 
     def library_ids(self, scope: str = "library", kind: str = "all", year: int | None = None,
                     ym: int | None = None, fresh: bool = False) -> list[str]:

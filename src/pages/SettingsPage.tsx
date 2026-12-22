@@ -310,7 +310,7 @@ function AccountCard() {
           <button className="btn btn-primary" onClick={async () => {
             setReset(false);
             await call("app.resetLibrary").catch((e) => toast((e as Error).message, "bad"));
-            await useApp.getState().startSync();
+            await useApp.getState().startSync("full");
             toast("Reading your library again.", "info");
           }}>Rebuild index</button></>}>
         Astryx reads your library from iCloud again. This takes a few minutes for big libraries. Download history is kept.

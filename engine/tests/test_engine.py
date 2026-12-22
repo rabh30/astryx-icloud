@@ -399,3 +399,74 @@ def test_900007_twice_says_so_not_wrong_id():
 
     problem = _login_refused(_apple_error(400, {"serviceErrors": [{"code": "-900007"}]}))
     assert problem.code == "sign_in_failed" and "twice" in problem.message
+
+
+# ---- quick check -----------------------------------------------------------------
+
+def _count_full_reads(engine):
+    backend, calls = engine._backend, {"n": 0}
+    real = backend.iter_library
+
+    def counted():
+        calls["n"] += 1
+        yield from real()
+
+    backend.iter_library = counted
+    return calls
+
+
+def _sync(engine, mode):
+    engine.library_sync(mode)
+    wait_for(lambda: not engine.index.state["running"], 60)
+    assert engine.index.state["phase"] == "done", engine.index.state
+    return engine.index.state
+
+
+def _add_photo(engine, new_id):
+    import dataclasses
+
+    backend = engine._backend
+    newest = max(backend._assets, key=lambda a: a.added)
+    asset = dataclasses.replace(newest, id=new_id, added=newest.added + 60, hidden=False, deleted=False,
+                                resources={k: dataclasses.replace(r) for k, r in newest.resources.items()})
+    backend._assets.append(asset)
+    backend._by_id[asset.id] = asset
+
+
+def test_quick_check_with_nothing_new_skips_the_full_read(synced):
+    full = _count_full_reads(synced)
+    state = _sync(synced, "quick")
+    assert state["mode"] == "quick" and state["found"] == 0 and full["n"] == 0
+
+
+def test_quick_check_adds_new_photos_without_a_full_read(synced):
+    full = _count_full_reads(synced)
+    _add_photo(synced, "new-photo-1")
+    _add_photo(synced, "new-photo-2")
+    state = _sync(synced, "quick")
+    assert state["mode"] == "quick" and state["found"] == 2 and full["n"] == 0
+    assert synced.index.db.scalar("SELECT COUNT(*) FROM assets WHERE id LIKE 'new-photo-%'") == 2
+
+
+def test_quick_check_reads_everything_when_something_was_deleted(synced):
+    full = _count_full_reads(synced)
+    backend = synced._backend
+    gone = next(a for a in backend._assets if not a.hidden and not a.deleted)
+    backend._assets.remove(gone)
+    state = _sync(synced, "quick")
+    assert state["mode"] == "full" and full["n"] == 1
+    assert synced.index.db.scalar("SELECT COUNT(*) FROM assets WHERE id=?", (gone.id,)) == 0
+
+
+def test_auto_is_quick_unless_a_week_has_passed(synced):
+    import time as _time
+
+    assert _sync(synced, "auto")["mode"] == "quick"
+    synced.index.db.set_kv("library.lastFull", _time.time() - 8 * 86400)
+    assert _sync(synced, "auto")["mode"] == "full"
+
+
+def test_auto_reads_everything_the_first_time(engine):
+    engine.auth_sign_in("tester@example.com", "secret")
+    engine.auth_verify(DEMO_2FA_CODE)
+    assert _sync(engine, "auto")["mode"] == "full"

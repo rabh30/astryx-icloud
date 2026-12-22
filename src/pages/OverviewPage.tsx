@@ -26,6 +26,7 @@ export function OverviewPage() {
   const active = Object.values(jobs).find((j) => j.status === "running")
     ?? Object.values(jobs).find((j) => (j.status === "paused" || j.status === "queued"));
   const syncing = sync?.running;
+  const quick = sync?.mode === "quick";
   const libBytes = summary?.bytes ?? 0;
   const extra = (summary?.hidden.bytes ?? 0) + (summary?.deleted.bytes ?? 0);
   const used = account.storageUsed ?? 0;
@@ -55,7 +56,7 @@ export function OverviewPage() {
               <div className="sync-line">
                 {syncing ? (
                   <><span className="live-dot" style={{ background: "var(--accent)" }} />
-                    {sync?.phase === "albums" ? "Reading albums…" : `Reading your library: ${num(sync?.done ?? 0)}${sync?.total ? ` of ${num(sync.total)}` : ""} items`}</>
+                    {quick ? "Checking for new photos…" : sync?.phase === "albums" ? "Reading albums…" : `Reading your library: ${num(sync?.done ?? 0)}${sync?.total ? ` of ${num(sync.total)}` : ""} items`}</>
                 ) : (
                   <><span className="live-dot" />Library checked {relative(summary?.lastSync)}</>
                 )}
@@ -67,7 +68,7 @@ export function OverviewPage() {
           </motion.div>
 
           <AnimatePresence initial={false}>
-            {syncing && readingStyle !== "off" && (
+            {syncing && !quick && readingStyle !== "off" && (
               <motion.div key="reading" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }} style={{ overflow: "hidden" }}>
                 <ReadingShow style={readingStyle} />

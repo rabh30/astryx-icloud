@@ -46,6 +46,14 @@ def resources_from(raw: str | None) -> dict[str, Resource]:
     return out
 
 
+# A full read (which also notices deletions) at least this often; quick checks in between.
+FULL_EVERY = 7 * 86400
+# The quick check stops after this many known items in a row...
+QUICK_STOP_AFTER = 100
+# ...and hands over to a full read when this much is new.
+QUICK_MAX_NEW = 3000
+
+
 class LibraryIndex:
     def __init__(self, db: Database, backend_getter, bus: EventBus) -> None:
         self.db = db
@@ -60,17 +68,74 @@ class LibraryIndex:
         return self._backend()
 
     # ---- indexing ------------------------------------------------------
-    def start_sync(self) -> dict[str, Any]:
+    def start_sync(self, mode: str = "full") -> dict[str, Any]:
+        """Read the library from iCloud.
+
+        "full" lists everything, which also notices deletions and album changes. "quick" lists the
+        most recently added items only, stops once it reaches items it already knows, and falls back
+        to a full read when the totals don't add up (something was deleted, or more is new than a
+        quick look should take on). "auto" is quick, unless there's been no full read for a week.
+        """
         if self._sync_thread and self._sync_thread.is_alive():
             return self.state
+        if mode == "auto":
+            last_full = self.db.get_kv("library.lastFull") or self.db.get_kv("library.lastSync")
+            mode = "quick" if last_full and time.time() - last_full < FULL_EVERY else "full"
+        if mode not in ("quick", "full"):
+            mode = "full"
         self._cancel.clear()
-        self.state = {"running": True, "phase": "starting", "done": 0, "total": 0, "error": None}
+        self.state = {"running": True, "phase": "starting", "done": 0, "total": 0, "error": None, "mode": mode}
         self._sync_thread = threading.Thread(target=self._sync, name="library-sync", daemon=True)
         self._sync_thread.start()
         return self.state
 
     def cancel_sync(self) -> None:
         self._cancel.set()
+
+    def _quick(self, backend: Backend, started: float) -> bool:
+        """The quick check. True when it settled things; False when a full read is needed."""
+        try:
+            recent = backend.iter_recent()
+            total = backend.count_library()
+        except NotImplementedError:
+            return False
+        known = self.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0") or 0
+        self._progress("library", 0, total, force=True)
+        new: list[Asset] = []
+        run = scanned = 0
+        try:
+            for asset in recent:
+                if self._cancel.is_set():
+                    raise InterruptedError
+                scanned += 1
+                if self.db.scalar("SELECT 1 FROM assets WHERE id=?", (asset.id,)):
+                    run += 1
+                    if run >= QUICK_STOP_AFTER:
+                        break
+                    continue
+                run = 0
+                new.append(asset)
+                if len(new) > QUICK_MAX_NEW:
+                    log.info("Quick check found more than %d new items; reading everything", QUICK_MAX_NEW)
+                    return False
+                self._progress("library", known + len(new), total)
+        except NotImplementedError:
+            return False
+        if new:
+            self._upsert(new, started)
+            self._derive_smart(started)
+        now_known = self.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0") or 0
+        if now_known != total:
+            log.info("Quick check: %d items here, %d in iCloud; reading everything", now_known, total)
+            return False
+        log.info("Quick check: %d new, %d looked at", len(new), scanned)
+        self.db.set_kv("library.lastSync", time.time())
+        self.state = {"running": False, "phase": "done", "done": total, "total": total, "error": None,
+                      "mode": "quick", "found": len(new)}
+        self.bus.emit("library.sync", dict(self.state))
+        if new:
+            self.bus.emit("library.changed", {})
+        return True
 
     def _progress(self, phase: str, done: int, total: int, force: bool = False) -> None:
         self.state.update({"phase": phase, "done": done, "total": total})
@@ -84,6 +149,10 @@ class LibraryIndex:
         started = time.time()
         try:
             backend = self.backend
+            if self.state.get("mode") == "quick":
+                if self._quick(backend, started):
+                    return
+                self.state["mode"] = "full"
             total = backend.count_library()
             self._progress("library", 0, total, force=True)
             buf: list[Asset] = []
@@ -148,7 +217,9 @@ class LibraryIndex:
                 c.execute("DELETE FROM album_assets WHERE album_id NOT IN (SELECT id FROM albums)")
                 c.execute("DELETE FROM album_assets WHERE asset_id NOT IN (SELECT id FROM assets)")
             self.db.set_kv("library.lastSync", time.time())
-            self.state = {"running": False, "phase": "done", "done": done, "total": done, "error": None}
+            self.db.set_kv("library.lastFull", time.time())
+            self.state = {"running": False, "phase": "done", "done": done, "total": done, "error": None,
+                          "mode": "full"}
             self.bus.emit("library.sync", dict(self.state))
             self.bus.emit("library.changed", {})
         except InterruptedError:
@@ -276,21 +347,24 @@ class LibraryIndex:
         return " AND ".join(where) or "1=1", params
 
     def timeline(self, scope: str = "library", kind: str = "all", search: str = "",
-                 fresh: bool = False) -> dict[str, Any]:
+                 fresh: bool = False, order: str = "desc") -> dict[str, Any]:
+        """Months with photos. order "asc" is oldest first, as the grid shows them (newest at the bottom)."""
         where, params = self._scope_sql(scope, kind, search=search, fresh=fresh)
+        direction = "ASC" if order == "asc" else "DESC"
         rows = self.db.query(f"SELECT ym, COUNT(*) n, SUM(size+extra_size) b, SUM({ON_PC}) d FROM assets "
-                             f"WHERE {where} GROUP BY ym ORDER BY ym DESC", params)
+                             f"WHERE {where} GROUP BY ym ORDER BY ym {direction}", params)
         sections = [{"ym": r["ym"], "count": r["n"], "bytes": r["b"] or 0, "onPc": r["d"] or 0} for r in rows]
         return {"sections": sections, "count": sum(s["count"] for s in sections),
                 "bytes": sum(s["bytes"] for s in sections)}
 
     def assets(self, scope: str = "library", kind: str = "all", offset: int = 0, limit: int = 300,
                year: int | None = None, ym: int | None = None, search: str = "",
-               fresh: bool = False) -> dict[str, Any]:
+               fresh: bool = False, order: str = "desc") -> dict[str, Any]:
         where, params = self._scope_sql(scope, kind, year, ym, search, fresh)
+        sort = "created ASC, id ASC" if order == "asc" else "created DESC, id"
         rows = self.db.query(
             f"SELECT id, filename, kind, subtype, size, extra_size, created, ym, width, height, duration, favorite, "
-            f"deleted, added FROM assets WHERE {where} ORDER BY created DESC, id LIMIT ? OFFSET ?",
+            f"deleted, added FROM assets WHERE {where} ORDER BY {sort} LIMIT ? OFFSET ?",
             [*params, limit, offset])
         return {"offset": offset, "items": [asset_row(r) for r in rows]}
 

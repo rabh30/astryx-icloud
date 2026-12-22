@@ -224,6 +224,12 @@ class DemoBackend(Backend):
                 time.sleep(PAGE_DELAY)  # a page request
             yield self._issue(asset)
 
+    def iter_recent(self) -> Iterator[Asset]:
+        for n, asset in enumerate(sorted(self._visible(), key=lambda a: a.added, reverse=True)):
+            if n % 200 == 0:
+                time.sleep(PAGE_DELAY)
+            yield self._issue(asset)
+
     def list_albums(self) -> list[Album]:
         self._build()
         albums = [Album(f"album-{i}", name, "user", len(self._membership[f"album-{i}"]))

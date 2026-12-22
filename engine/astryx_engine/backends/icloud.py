@@ -447,7 +447,10 @@ class ICloudBackend(Backend):
                     resources["edited"] = Resource("edited", f"{base}-edited.JPG", int(size or 0), url)
         except Exception:  # noqa: BLE001
             pass
-        thumb = versions.get("thumb") or versions.get("thumb_image") or versions.get("medium") or {}
+        # For a video, pyicloud's "thumb" is a small video (resVidSmall); the still preview is "thumb_image"
+        # (resJPEGThumb). Taking "thumb" first left every video tile blank.
+        thumb = ((versions.get("thumb_image") or versions.get("thumb") or {}) if is_video
+                 else (versions.get("thumb") or versions.get("thumb_image") or versions.get("medium") or {}))
         try:
             favorite = bool(p.asset_record and _field(p.asset_record, "isFavorite"))
             hidden = bool(_field(p.asset_record, "isHidden"))
@@ -458,7 +461,8 @@ class ICloudBackend(Backend):
         sub = subtype or ("live" if "live" in resources else "")
         duration = 0.0
         try:
-            duration = float(_field(p.asset_record, "duration") or 0)
+            # CloudKit keeps a video's length on the asset record in milliseconds.
+            duration = float(_field(p.asset_record, "duration") or 0) / 1000.0
         except (TypeError, ValueError):
             pass
         return Asset(id=p.id, master_id=p.master_id, filename=p.filename, kind="video" if is_video else "photo",
@@ -483,6 +487,17 @@ class ICloudBackend(Backend):
 
     def iter_library(self) -> Iterator[Asset]:
         yield from self._iterate(self._photos.all)
+
+    def iter_recent(self) -> Iterator[Asset]:
+        # Apple's "added date" index, newest first: a photo imported today from 2015 comes first here,
+        # where in the main list (sorted by date taken) it would be buried years back.
+        try:
+            album = self._photos.recently_added
+        except BackendError:
+            raise
+        except Exception as err:  # noqa: BLE001
+            raise self._translate(err) from err
+        yield from self._iterate(album)
 
     def list_albums(self) -> list[Album]:
         out: list[Album] = []

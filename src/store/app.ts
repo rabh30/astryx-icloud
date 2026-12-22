@@ -91,7 +91,8 @@ interface AppState {
   refreshSummary: () => Promise<void>;
   refreshAlbums: () => Promise<void>;
   refreshJobs: () => Promise<void>;
-  startSync: () => Promise<void>;
+  /** "auto": a quick check for new items, with a full read at least weekly. "full": read everything. */
+  startSync: (mode?: "auto" | "full") => Promise<void>;
   signedIn: (reply: AuthReply) => void;
   signOut: () => Promise<void>;
   updateSel: (fn: (s: Selection) => void) => void;
@@ -204,9 +205,9 @@ export const useApp = create<AppState>((set, get) => ({
       /* ignore */
     }
   },
-  startSync: async () => {
+  startSync: async (mode = "auto") => {
     try {
-      const sync = await call<SyncState>("library.sync");
+      const sync = await call<SyncState>("library.sync", { mode });
       set({ sync });
     } catch (e) {
       get().toast((e as Error).message, "bad");
@@ -217,7 +218,8 @@ export const useApp = create<AppState>((set, get) => ({
     set({ auth: "signedIn", account: reply.account ?? {} });
     void get().refreshSummary().then(() => {
       const s = get().summary;
-      if (!s || !s.lastSync || Date.now() / 1000 - s.lastSync > 6 * 3600) void get().startSync();
+      // The first time reads everything; after that a quick look for new items, unless one just ran.
+      if (!s || !s.lastSync || Date.now() / 1000 - s.lastSync > 10 * 60) void get().startSync("auto");
     });
     void get().refreshAlbums();
     void get().refreshJobs();
@@ -276,6 +278,9 @@ export function connectEngine() {
         if (ev.data.running && ev.data.phase === "library" && Date.now() - lastSummaryAt > 2500) {
           lastSummaryAt = Date.now();
           void s.refreshSummary();
+        }
+        if (ev.data.phase === "done" && ev.data.mode === "quick" && (ev.data.found ?? 0) > 0) {
+          s.toast(`Found ${ev.data.found!.toLocaleString("en-US")} new ${ev.data.found === 1 ? "item" : "items"} in iCloud.`, "info");
         }
         if (ev.data.phase === "done") {
           void s.refreshSummary();

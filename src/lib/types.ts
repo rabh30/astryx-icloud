@@ -82,6 +82,10 @@ export interface SyncState {
   done: number;
   total: number;
   error: { code: string; message: string } | null;
+  /** "quick" looks only at newly added items; it turns into "full" when it has to read everything. */
+  mode?: "quick" | "full";
+  /** New items a finished quick check found. */
+  found?: number;
 }
 export interface LibrarySummary {
   count: number;

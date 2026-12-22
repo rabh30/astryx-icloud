@@ -65,7 +65,7 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
   const years = useMemo(() => {
     const ys = new Map<number, number>();
     for (const s of totals?.sections ?? []) if (!ys.has(Math.floor(s.ym / 100))) ys.set(Math.floor(s.ym / 100), s.ym);
-    return [...ys.entries()];
+    return [...ys.entries()].reverse(); // oldest at the top, like the grid
   }, [totals]);
 
   const allOn = fresh ? kind === "all" && scope === "library" && (sel.fresh || sel.all) : kind === "all" && (

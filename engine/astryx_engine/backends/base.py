@@ -136,6 +136,12 @@ class Backend(ABC):
     def iter_library(self) -> Iterator[Asset]:
         """Every asset in the main library, newest first."""
 
+    def iter_recent(self) -> Iterator[Asset]:
+        """The main library, most recently added first (when it reached iCloud, not when it was
+        taken), for the quick check. Backends that can't list that way leave it unimplemented
+        and every check is a full read."""
+        raise NotImplementedError
+
     @abstractmethod
     def list_albums(self) -> list[Album]: ...
 
