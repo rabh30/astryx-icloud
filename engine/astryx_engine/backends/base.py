@@ -161,6 +161,10 @@ class Backend(ABC):
         """Move these items to Recently Deleted in iCloud; returns the ids that went."""
         raise BackendError("unsupported", "Deleting isn't available here.")
 
+    def drive_trash(self, paths: list[str]) -> list[str]:
+        """Move iCloud Drive files or folders to Recently Deleted; returns the paths that went."""
+        raise BackendError("unsupported", "Deleting isn't available here.")
+
     @abstractmethod
     def open_resource(self, asset_id: str, resource: Resource, offset: int = 0) -> Download: ...
 

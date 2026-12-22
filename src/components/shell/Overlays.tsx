@@ -18,8 +18,9 @@ export function SelectionBar() {
   const { plan } = usePlan(sel, settings, settings ? { ...batchFromSettings(settings), mode: "one" } : null, "", false);
   const show = !empty && !reviewOpen;
   const [del, setDel] = useState<DeleteKind | null>(null);
-  // Deleting is for photos and videos; hide it when only Drive files or contacts etc. are picked.
-  const hasPhotos = sel.all || sel.fresh || sel.years.size > 0 || sel.months.size > 0 || sel.albums.size > 0 || sel.assets.size > 0 || sel.hidden;
+  // Deleting is for photos, videos and iCloud Drive; hide it when only contacts, calendars etc. are picked.
+  const hasPhotos = sel.all || sel.fresh || sel.years.size > 0 || sel.months.size > 0 || sel.albums.size > 0 || sel.assets.size > 0
+    || sel.hidden || sel.drive.size > 0;
 
   return (
     <>

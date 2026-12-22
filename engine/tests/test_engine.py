@@ -610,3 +610,28 @@ def test_free_up_keeps_a_live_photo_whose_video_was_not_saved(synced, tmp_path):
     wait_job(synced, job["id"])
     check = synced.delete_preview({"photos": {"assets": [aid]}}, freeUp=True)
     assert check["count"] == 0 and check["liveMissing"] == 1
+
+
+def test_delete_moves_a_drive_folder_to_recently_deleted(synced):
+    folder = {"id": "x", "name": "Bills", "path": "Documents/Bills", "isFolder": True}
+    check = synced.delete_preview({"drive": {"items": [folder]}}, freeUp=False)
+    assert check["count"] == 11 and check["bytes"] > 0
+    synced.delete_start({"drive": {"items": [folder]}}, freeUp=False)
+    _wait_delete(synced)
+    names = [e.name for e in synced.planner.drive_list("Documents")]
+    assert "Bills" not in names and "Notes.txt" in names
+
+
+def test_free_up_drive_takes_only_files_saved_on_this_pc(synced, tmp_path):
+    folder = {"id": "x", "name": "Archive", "path": "Work/Archive", "isFolder": True}
+    saved = [e for e in synced.planner.drive_list("Work/Archive")][:3]
+    job = run_job(synced, {"drive": {"items": [{"id": e.id, "name": e.name, "path": e.path, "isFolder": False,
+                                                "size": e.size, "modified": e.modified} for e in saved]}},
+                  tmp_path / "out")
+    wait_job(synced, job)
+    check = synced.delete_preview({"drive": {"items": [folder]}}, freeUp=True)
+    assert (check["count"], check["notOnPc"]) == (3, 4)
+    synced.delete_start({"drive": {"items": [folder]}}, freeUp=True)
+    _wait_delete(synced)
+    left = {e.name for e in synced.planner.drive_list("Work/Archive")}
+    assert len(left) == 4 and not {e.name for e in saved} & left

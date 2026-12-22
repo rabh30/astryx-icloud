@@ -5,7 +5,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { Check3, Empty, Spinner } from "../components/ui";
-import { call, EngineError } from "../lib/engine";
+import { call, EngineError, onEngine } from "../lib/engine";
 import { bytes, dateTime, num } from "../lib/format";
 import type { DriveItem } from "../lib/types";
 import { useApp } from "../store/app";
@@ -38,6 +38,8 @@ export function DrivePage() {
     }
   }, []);
   useEffect(() => { void load(path); }, [path, load]);
+  // After a delete, show the folder as iCloud has it now.
+  useEffect(() => onEngine((ev) => { if (ev.name === "drive.changed") void load(path, true); }), [path, load]);
 
   const open = (p: string, forward: boolean) => { setDir(forward ? 1 : -1); setPath(p); };
   const parts = path ? path.split("/") : [];

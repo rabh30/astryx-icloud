@@ -385,14 +385,33 @@ class DemoBackend(Backend):
         "Music Projects": [("Demo track.logicx", 120_000_000), ("Stems.zip", 410_000_000)],
     }
 
+    def _trashed(self, path: str) -> bool:
+        gone = getattr(self, "_drive_gone", set())
+        parts = path.strip("/").split("/")
+        return any("/".join(parts[:i]) in gone for i in range(1, len(parts) + 1))
+
+    def drive_trash(self, paths: list[str]) -> list[str]:
+        time.sleep(0.15)
+        if not hasattr(self, "_drive_gone"):
+            self._drive_gone: set[str] = set()
+        out = []
+        for p in paths:
+            p = p.strip("/")
+            if not self._trashed(p):
+                self._drive_gone.add(p)
+                out.append(p)
+        return out
+
     def drive_list(self, path: str) -> list[DriveEntry]:
         time.sleep(0.15)
         path = path.strip("/")
-        if path not in self._TREE:
+        if path not in self._TREE or (path and self._trashed(path)):
             raise BackendError("missing", "That folder isn’t in iCloud Drive any more.")
         out = []
         for name, size in self._TREE[path]:
             full = f"{path}/{name}" if path else name
+            if self._trashed(full):
+                continue
             folder = size < 0
             r = _rng("drive", full)
             out.append(DriveEntry(

@@ -207,6 +207,18 @@ class Planner:
             self._drive_cache[key] = self.backend.drive_list(key)
         return self._drive_cache[key]
 
+    def forget_drive(self) -> None:
+        self._drive_cache.clear()
+
+    def drive_files(self, entries: list[dict[str, Any]]) -> list[tuple[str, str, int, str]]:
+        """Every file a Drive pick covers (folders walked): (ledger ref, path, size, top picked path)."""
+        out: list[tuple[str, str, int, str]] = []
+        for raw in entries:
+            for unit in self._drive_units([raw]):
+                for item in unit.items:
+                    out.append((item.ref, item.ref.split("|", 1)[1], int(item.size or 0), raw["path"]))
+        return out
+
     def drive_list(self, path: str, refresh: bool = False) -> list[DriveEntry]:
         if refresh:
             self._drive_cache.pop(path.strip("/"), None)

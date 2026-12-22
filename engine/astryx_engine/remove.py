@@ -1,4 +1,4 @@
-"""Deleting photos and videos from iCloud.
+"""Deleting photos, videos and iCloud Drive files from iCloud.
 
 Nothing is erased outright: like deleting on an iPhone, items go to Recently Deleted in iCloud, where
 Apple keeps them for 30 days (they can be restored on any device until then). Two ways in:
@@ -10,6 +10,10 @@ Apple keeps them for 30 days (they can be restored on any device until then). Tw
   sees why.
 
 Items already in Recently Deleted are never touched (Astryx doesn't erase for good).
+
+iCloud Drive works the same way, through the Files app's Recently Deleted. A plain delete moves each
+picked file or folder as it is (a folder goes as one item). Free up space looks at every file inside
+the picks and moves only the files whose copy on this PC checks out; folders themselves stay.
 Logs record counts and error type names only, never file names or paths.
 """
 from __future__ import annotations
@@ -73,12 +77,44 @@ class Remover:
             return False
         return size == saved and (icloud_size <= 0 or size == icloud_size)
 
+    def _drive_check(self, selection: dict[str, Any], free_up: bool, out: dict[str, Any]) -> None:
+        entries = (selection.get("drive") or {}).get("items", [])
+        if not entries:
+            return
+        files = self.planner.drive_files(entries)
+        out["selected"] += len(files)
+        if not free_up:
+            # Whole picks go as they are; count and size come from the files inside.
+            out["drive"] = [{"path": e["path"], "files": sum(1 for f in files if f[3] == e["path"])} for e in entries]
+            out["driveFiles"] = len(files)
+            out["bytes"] += sum(f[2] for f in files)
+            return
+        found: dict[str, tuple[str, int]] = {}
+        refs = [f[0] for f in files]
+        for start in range(0, len(refs), 900):
+            chunk = refs[start:start + 900]
+            marks = ",".join("?" * len(chunk))
+            for r in self.db.query(f"SELECT ref, path, size FROM ledger WHERE source='drive' AND variant='file' "
+                                   f"AND ref IN ({marks})", chunk):
+                found[r["ref"]] = (r["path"], int(r["size"]))
+        for ref, path, size, _top in files:
+            entry = found.get(ref)
+            if entry is None:
+                out["notOnPc"] += 1
+            elif not self._file_ok(entry, size):
+                out["changed"] += 1
+            else:
+                out["drive"].append({"path": path, "files": 1})
+                out["driveFiles"] += 1
+                out["bytes"] += size
+
     def check(self, selection: dict[str, Any], free_up: bool) -> dict[str, Any]:
         """Sort the selection into what would go and what would stay (and why)."""
         rows = self._candidates(selection)
         live_rows = [r for r in rows if not r["deleted"]]
         out: dict[str, Any] = {"selected": len(rows), "alreadyDeleted": len(rows) - len(live_rows),
-                               "notOnPc": 0, "changed": 0, "liveMissing": 0, "ids": [], "bytes": 0}
+                               "notOnPc": 0, "changed": 0, "liveMissing": 0, "ids": [], "bytes": 0,
+                               "drive": [], "driveFiles": 0}
         local = self._on_pc([r["id"] for r in live_rows]) if free_up else {}
         for r in live_rows:
             if free_up:
@@ -95,12 +131,15 @@ class Remover:
                     continue
             out["ids"].append(r["id"])
             out["bytes"] += int(r["size"] or 0) + int(r["extra_size"] or 0)
-        out["count"] = len(out["ids"])
+        self._drive_check(selection, free_up, out)
+        out["photos"] = len(out["ids"])
+        out["count"] = out["photos"] + out["driveFiles"]
         return out
 
     def preview(self, selection: dict[str, Any], free_up: bool) -> dict[str, Any]:
         result = self.check(selection, free_up)
         result.pop("ids")
+        result.pop("drive")
         return result
 
     # ---- doing it -------------------------------------------------------------
@@ -109,18 +148,22 @@ class Remover:
             if self.running:
                 raise BackendError("busy", "Astryx is already moving items to Recently Deleted.")
             plan = self.check(selection, free_up)  # checked again here, right before anything goes
-            if not plan["ids"]:
+            if not plan["ids"] and not plan["drive"]:
                 raise BackendError("nothing", "Nothing in this selection can be deleted."
                                    if not free_up else "None of these are safely on this PC yet.")
             self.running = True
         threading.Thread(target=self._run, args=(plan, free_up), name="astryx-remove", daemon=True).start()
         result = dict(plan)
         result.pop("ids")
+        result.pop("drive")
         return result
 
     def _run(self, plan: dict[str, Any], free_up: bool) -> None:
         ids: list[str] = plan["ids"]
+        drive: list[dict[str, Any]] = plan["drive"]
+        total = plan["count"]
         done: list[str] = []
+        drive_done = 0
         failed = 0
         error = None
         try:
@@ -143,11 +186,37 @@ class Remover:
                     marks = ",".join("?" * len(ok))
                     self.db.execute(f"UPDATE assets SET deleted=1 WHERE id IN ({marks})", list(ok))
                     done += ok
-                self.bus.emit("delete.progress", {"done": len(done), "failed": failed, "total": len(ids)})
+                self.bus.emit("delete.progress", {"done": len(done), "failed": failed, "total": total})
+            if drive and error is None:
+                for start in range(0, len(drive), 20):
+                    chunk = drive[start:start + 20]
+                    try:
+                        gone = set(self.backend.drive_trash([d["path"] for d in chunk]))
+                    except BackendError as err:
+                        error = err.message
+                        log.warning("Drive delete stopped (%s)", err.code)
+                        failed += sum(d["files"] for d in drive[start:])
+                        break
+                    except Exception as err:  # noqa: BLE001
+                        error = "iCloud didn't accept the change. Try again in a minute."
+                        log.warning("Drive delete stopped (%s)", type(err).__name__)
+                        failed += sum(d["files"] for d in drive[start:])
+                        break
+                    for d in chunk:
+                        if d["path"] in gone:
+                            drive_done += d["files"]
+                        else:
+                            failed += d["files"]
+                    self.bus.emit("delete.progress", {"done": len(done) + drive_done, "failed": failed, "total": total})
+            elif drive:
+                failed += sum(d["files"] for d in drive)
         finally:
             with self._lock:
                 self.running = False
-            log.info("Delete finished: %d moved, %d failed", len(done), failed)
+            log.info("Delete finished: %d photos and %d Drive files moved, %d failed", len(done), drive_done, failed)
+            if drive:
+                self.planner.forget_drive()
+                self.bus.emit("drive.changed", {})
             self.bus.emit("library.changed", {})
-            self.bus.emit("delete.done", {"deleted": len(done), "failed": failed, "freeUp": free_up,
+            self.bus.emit("delete.done", {"deleted": len(done) + drive_done, "failed": failed, "freeUp": free_up,
                                           "bytes": plan["bytes"] if not failed else None, "error": error})

@@ -1,6 +1,6 @@
 [package]
 name = "astryx"
-version = "1.7.0"
+version = "1.8.0"
 description = "Download your iCloud library to Windows in original quality."
 authors = ["Astryx"]
 edition = "2021"

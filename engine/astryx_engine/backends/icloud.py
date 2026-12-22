@@ -765,6 +765,29 @@ class ICloudBackend(Backend):
         out.sort(key=lambda e: (not e.is_folder, e.name.lower()))
         return out
 
+    def drive_trash(self, paths: list[str]) -> list[str]:
+        """Move items to Recently Deleted in iCloud Drive, as the Files app does (restorable for 30 days).
+
+        Each item is looked up first so the request carries its current etag; iCloud refuses a change
+        against an older copy, so a file edited elsewhere meanwhile isn't removed by mistake."""
+        gone: list[str] = []
+        for path in paths:
+            try:
+                with self._api_lock:
+                    node = self._drive_node(path)
+                    node.move_to_trash()
+                gone.append(path)
+            except BackendError as err:
+                if err.code == "missing":
+                    continue  # already gone from iCloud Drive
+                raise
+            except Exception as err:  # noqa: BLE001
+                translated = self._translate(err)
+                if isinstance(translated, TransientError) or translated.code in ("signed_out", "adp", "locked"):
+                    raise translated from err
+                log.warning("Drive item not moved (%s)", type(err).__name__)
+        return gone
+
     def drive_open(self, entry_id: str, path: str) -> Download:
         with self._api_lock:
             node = self._drive_node(path)

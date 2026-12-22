@@ -2,7 +2,8 @@
  * Confirming a delete. Two kinds:
  *  - "delete": everything selected goes to Recently Deleted in iCloud.
  *  - "freeUp": only what is safely on this PC goes; the rest stays, with the reason shown.
- * Either way items land in Recently Deleted on every device and can be restored there for 30 days.
+ * Either way items land in Recently Deleted (Photos, or Files for iCloud Drive) on every device and can
+ * be restored there for 30 days. Drive folders picked for a plain delete go as one item.
  */
 import { useEffect, useState } from "react";
 import { call } from "../../lib/engine";
@@ -20,9 +21,17 @@ interface Check {
   notOnPc: number;
   changed: number;
   liveMissing: number;
+  photos: number;
+  driveFiles: number;
 }
 
 const items = (n: number) => `${num(n)} ${n === 1 ? "item" : "items"}`;
+const files = (n: number) => `${num(n)} iCloud Drive ${n === 1 ? "file" : "files"}`;
+
+function what(c: Check) {
+  if (c.photos && c.driveFiles) return `${items(c.photos)} and ${files(c.driveFiles)}`;
+  return c.driveFiles ? files(c.driveFiles) : items(c.photos);
+}
 
 export function DeleteDialog({ kind, onClose }: { kind: DeleteKind | null; onClose: () => void }) {
   const sel = useApp((s) => s.sel);
@@ -48,7 +57,7 @@ export function DeleteDialog({ kind, onClose }: { kind: DeleteKind | null; onClo
     setBusy(true);
     try {
       const r = await call<Check>("photos.delete", { selection: selectionPayload(sel), freeUp });
-      toast(`Moving ${items(r.count)} to Recently Deleted…`, "info");
+      toast(`Moving ${what(r)} to Recently Deleted…`, "info");
       clearSel();
       onClose();
     } catch (e) {
@@ -73,7 +82,7 @@ export function DeleteDialog({ kind, onClose }: { kind: DeleteKind | null; onClo
         <button className="btn btn-quiet" onClick={onClose} disabled={busy}>{none ? "Close" : "Cancel"}</button>
         {!none && (
           <button className={freeUp ? "btn btn-primary" : "btn btn-primary btn-delete"} onClick={go} disabled={!check || busy}>
-            {check ? `Move ${items(check.count)} to Recently Deleted` : "Checking…"}
+            {check ? `Move ${what(check)} to Recently Deleted` : "Checking…"}
           </button>
         )}
       </>}>
@@ -84,8 +93,8 @@ export function DeleteDialog({ kind, onClose }: { kind: DeleteKind | null; onClo
             <p>{freeUp ? "None of these are safely on this PC yet, so nothing can be removed from iCloud. Download them first." : "There's nothing here that can be deleted."}</p>
           ) : (
             <p>
-              <strong style={{ color: "var(--text)" }}>{items(check.count)}</strong>{check.bytes ? ` (${bytes(check.bytes)})` : ""}{" "}
-              {freeUp ? "are safely on this PC and" : ""} will be removed from your library on iPhone, iPad, Mac and iCloud.com.
+              <strong style={{ color: "var(--text)" }}>{what(check)}</strong>{check.bytes ? ` (${bytes(check.bytes)})` : ""}{" "}
+              {freeUp ? "are safely on this PC and" : ""} will be removed from iCloud on your iPhone, iPad, Mac and iCloud.com.
             </p>
           )}
           {kept.length > 0 && (
@@ -96,7 +105,7 @@ export function DeleteDialog({ kind, onClose }: { kind: DeleteKind | null; onClo
           )}
           {!none && (
             <p className="small faint" style={{ marginTop: 10 }}>
-              They go to Recently Deleted, where you can restore them for 30 days. The space is freed once they leave Recently Deleted.
+              They go to Recently Deleted{check.driveFiles ? (check.photos ? " (in Photos, and in Files for iCloud Drive)" : " in the Files app") : ""}, where you can restore them for 30 days. The space is freed once they leave Recently Deleted.
               {freeUp ? " Files on this PC aren't touched." : ""}
             </p>
           )}
