@@ -128,14 +128,19 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
           <motion.h1 className="page-title" layoutId={`title-${scope}`}>{title}</motion.h1>
           <div className="sub num">
             {totals ? `${num(totals.count)} items, ${bytes(totals.bytes)}` : "Counting…"}
-            {info && <span className="faint scope-synced">{refreshing ? "Refreshing from iCloud…" : `Refreshed ${relative(info.syncedAt)}`}</span>}
+            {info && (
+              <span className="faint scope-synced">
+                <button className="scope-refresh" onClick={refresh} disabled={refreshing} data-busy={refreshing}
+                  aria-label={`Refresh ${title}`}
+                  title={scope === "library" ? "Look for new photos and videos in iCloud" : `Read ${title} again from iCloud`}>
+                  <RefreshCw aria-hidden />
+                </button>
+                {refreshing ? "Refreshing from iCloud…" : `Refreshed ${relative(info.syncedAt)}`}
+              </span>
+            )}
             {sub && <span className="faint"> {sub}</span>}
           </div>
         </div>
-        <button className="btn btn-quiet scope-refresh" onClick={refresh} disabled={refreshing} data-busy={refreshing}
-          title={scope === "library" ? "Look for new photos and videos in iCloud" : `Read ${title} again from iCloud`}>
-          <RefreshCw aria-hidden /> {refreshing ? "Refreshing" : "Refresh"}
-        </button>
         <button
           className={`btn ${allOn ? "" : "btn-primary"}`} disabled={busy || !totals?.count}
           onClick={async () => { setBusy(true); try { await toggleScope(scope, kind, !allOn, fresh); } finally { setBusy(false); } }}

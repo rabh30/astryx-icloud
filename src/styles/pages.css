@@ -349,6 +349,15 @@
 
 /* Category header: when it was last read, and the Refresh button */
 .scope-synced { margin-left: 10px; }
-.scope-synced::before { content: ""; display: inline-block; width: 3px; height: 3px; margin: 0 10px 3px 0; border-radius: 50%; background: currentColor; vertical-align: middle; }
+.scope-synced::before { content: ""; display: inline-block; width: 3px; height: 3px; margin-right: 4px; border-radius: 50%; background: currentColor; }
+.scope-synced { display: inline-flex; align-items: center; gap: 6px; }
+.scope-refresh {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text-2); cursor: pointer;
+}
+.scope-refresh svg { width: 14px; height: 14px; }
+.scope-refresh:hover:not(:disabled) { background: var(--surface-2, rgba(127,127,127,.15)); color: var(--accent); }
+.scope-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scope-refresh:disabled { cursor: default; }
 .scope-refresh[data-busy="true"] svg { animation: spin 900ms linear infinite; }
 @media (prefers-reduced-motion: reduce) { .scope-refresh[data-busy="true"] svg { animation: none; } }
