@@ -22,7 +22,7 @@ export function AlbumsPage({ initial }: { initial?: string }) {
   const updateSel = useApp((s) => s.updateSel);
   const [group, setGroup] = useState<"user" | "smart" | "shared">(initial === "shared" ? "shared" : "user");
 
-  const list = albums.filter((a) => (group === "user" ? a.kind === "user" || a.kind === "folder" : a.kind === group) && a.count > 0
+  const list = albums.filter((a) => (group === "user" ? a.kind === "user" || a.kind === "folder" : a.kind === group) && (a.count > 0 || a.kind === "shared")
     && !["Hidden", "Recently Deleted", "Library"].includes(a.name));
   const pickedCount = list.filter((a) => sel.albums.has(a.id)).length;
 

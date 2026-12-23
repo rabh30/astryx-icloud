@@ -15,7 +15,7 @@ export function SelectionBar() {
   const setReview = useApp((s) => s.setReview);
   const clearSel = useApp((s) => s.clearSel);
   const empty = selectionIsEmpty(sel);
-  const { plan } = usePlan(sel, settings, settings ? { ...batchFromSettings(settings), mode: "one" } : null, "", false);
+  const { plan, failed, retry } = usePlan(sel, settings, settings ? { ...batchFromSettings(settings), mode: "one" } : null, "", false);
   const show = !empty && !reviewOpen;
   const [del, setDel] = useState<DeleteKind | null>(null);
   // Deleting is for photos, videos and iCloud Drive; hide it when only contacts, calendars etc. are picked.
@@ -32,7 +32,8 @@ export function SelectionBar() {
             transition={{ type: "spring", stiffness: 380, damping: 30 }}>
             <div className="grow">
               <div className="sel-count"><CountUp value={plan?.units ?? 0} /> selected</div>
-              <div className="sel-meta num">{plan ? `${bytes(plan.bytes)}${plan.files !== plan.units ? `, ${num(plan.files)} files` : ""}` : "Adding up…"}</div>
+              <div className="sel-meta num">{plan ? `${bytes(plan.bytes)}${plan.files !== plan.units ? `, ${num(plan.files)} files` : ""}`
+                : failed ? <>Couldn’t add up the size. <button className="link-btn" onClick={retry}>Try again</button></> : "Adding up…"}</div>
             </div>
             <button className="btn btn-quiet" onClick={clearSel} title="Clear selection"><X aria-hidden /><span className="sel-lbl">Clear</span></button>
             {hasPhotos && <>
@@ -51,6 +52,22 @@ export function SelectionBar() {
     {/* Outside the bar's wrapper, which lets clicks through to the grid. */}
     <DeleteDialog kind={del} onClose={() => setDel(null)} />
     </>
+  );
+}
+
+/** While a delete or free-up runs: how far it's got. */
+export function DeleteProgress() {
+  const d = useApp((s) => s.deleting);
+  if (!d || !d.total) return null;
+  const frac = Math.min(1, (d.done + d.failed) / d.total);
+  return (
+    <div className="del-progress" role="status" aria-live="polite">
+      <Trash2 aria-hidden />
+      <div className="grow">
+        <div className="small"><b>Moving to Recently Deleted</b> {num(d.done)} of {num(d.total)}{d.failed ? `, ${num(d.failed)} failed` : ""}</div>
+        <div className="del-progress-bar"><span style={{ width: `${Math.round(frac * 100)}%` }} /></div>
+      </div>
+    </div>
   );
 }
 

@@ -19,9 +19,12 @@ export function ExtrasPage() {
   const [data, setData] = useState<Extras | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
+    setError(null);
+    setData(null);
     call<Extras>("extras.summary").then(setData).catch((e) => setError((e as EngineError).message));
-  }, []);
+  };
+  useEffect(load, []);
 
   const errFor = (what: string) => data?.errors.find((e) => e.what === what)?.message;
 
@@ -35,7 +38,8 @@ export function ExtrasPage() {
       </div>
       <div className="page-scroll scroll">
         {!data && !error && <div style={{ padding: 40, display: "grid", placeItems: "center" }}><Spinner /></div>}
-        {error && <Empty icon={<Contact />} title="Couldn’t read contacts, calendars and reminders" text={error} />}
+        {error && <Empty icon={<Contact />} title="Couldn’t read contacts, calendars and reminders" text={error}
+          action={<button className="btn" onClick={load}>Try again</button>} />}
         {data && (
           <motion.div className="extras-grid" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
             <section className="panel panel-pad" aria-label="Contacts">

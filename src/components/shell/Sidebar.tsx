@@ -63,7 +63,8 @@ export function Sidebar() {
   const smart = albums
     .filter((a) => a.kind === "smart" && SMART_ICONS[a.name] && (a.count > 0 || (a.icloud ?? 0) > 0))
     .sort((a, b) => SMART_ORDER.indexOf(a.name) - SMART_ORDER.indexOf(b.name));
-  const mine = albums.filter((a) => a.kind === "user" && (a.count > 0 || (a.icloud ?? 0) > 0)).slice(0, 6);
+  const ownAlbums = albums.filter((a) => a.kind === "user" && (a.count > 0 || (a.icloud ?? 0) > 0));
+  const mine = ownAlbums.slice(0, 6);
   const running = Object.values(jobs).find((j) => j.status === "running")
     ?? Object.values(jobs).find((j) => j.status === "paused" || j.status === "queued");
   const runningFrac = running?.totalBytes ? running.doneBytes / running.totalBytes : 0;
@@ -88,7 +89,7 @@ export function Sidebar() {
         </NavGroup>
 
         <NavGroup id="albums" label="Albums">
-          <NavItem icon={LayoutGrid} label="All albums" page="albums" />
+          <NavItem icon={LayoutGrid} label="All albums" page="albums" count={ownAlbums.length > 6 ? ownAlbums.length : undefined} />
           {mine.map((a) => <NavItem key={a.id} icon={Album} label={a.name} page="album" param={a.id} count={a.count} />)}
           {albums.some((a) => a.kind === "shared") && <NavItem icon={Users} label="Shared albums" page="albums" param="shared" />}
         </NavGroup>

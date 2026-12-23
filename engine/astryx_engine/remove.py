@@ -53,7 +53,7 @@ class Remover:
             chunk = ids[start:start + 900]
             marks = ",".join("?" * len(chunk))
             rows += [dict(r) for r in self.db.query(
-                f"SELECT id, size, extra_size, deleted, resources FROM assets WHERE id IN ({marks})", chunk)]
+                f"SELECT id, size, extra_size, deleted, shared, resources FROM assets WHERE id IN ({marks})", chunk)]
         return rows
 
     def _on_pc(self, ids: list[str]) -> dict[tuple[str, str], tuple[str, int]]:
@@ -116,8 +116,10 @@ class Remover:
     def check(self, selection: dict[str, Any], free_up: bool) -> dict[str, Any]:
         """Sort the selection into what would go and what would stay (and why)."""
         rows = self._candidates(selection)
-        live_rows = [r for r in rows if not r["deleted"]]
-        out: dict[str, Any] = {"selected": len(rows), "alreadyDeleted": len(rows) - len(live_rows),
+        others = [r for r in rows if r.get("shared") and not r["deleted"]]
+        live_rows = [r for r in rows if not r["deleted"] and not r.get("shared")]
+        out: dict[str, Any] = {"selected": len(rows), "alreadyDeleted": len(rows) - len(live_rows) - len(others),
+                               "sharedByOthers": len(others),
                                "notOnPc": 0, "changed": 0, "liveMissing": 0, "editsMissing": 0, "ids": [], "bytes": 0,
                                "drive": [], "driveFiles": 0}
         local = self._on_pc([r["id"] for r in live_rows]) if free_up else {}
@@ -175,6 +177,7 @@ class Remover:
         drive_done = 0
         failed = 0
         error = None
+        self.bus.emit("delete.progress", {"done": 0, "failed": 0, "total": total})
         try:
             for start in range(0, len(ids), CHUNK):
                 chunk = ids[start:start + CHUNK]

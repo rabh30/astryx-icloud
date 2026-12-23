@@ -284,3 +284,14 @@
   .selbar .btn-quiet .sel-lbl { display: none; }
   .selbar .btn-quiet { padding: 0 11px; }
 }
+
+.del-progress {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 25;
+  display: flex; align-items: center; gap: 12px; min-width: 320px; padding: 10px 16px;
+  border-radius: var(--r-m); background: var(--float-bg); border: var(--bw) solid var(--panel-border);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.35);
+}
+.del-progress svg { width: 18px; height: 18px; color: var(--bad); }
+.del-progress-bar { height: 4px; border-radius: 4px; background: var(--line); margin-top: 6px; overflow: hidden; }
+.del-progress-bar span { display: block; height: 100%; background: var(--accent); transition: width 300ms ease; }
+.sel-meta .link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

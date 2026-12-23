@@ -311,7 +311,12 @@ function AccountCard() {
         actions={<><button className="btn" onClick={() => setReset(false)}>Cancel</button>
           <button className="btn btn-primary" onClick={async () => {
             setReset(false);
-            await call("app.resetLibrary").catch((e) => toast((e as Error).message, "bad"));
+            try {
+              await call("app.resetLibrary");
+            } catch (e) {
+              toast((e as Error).message, "bad");
+              return;
+            }
             await useApp.getState().startSync("full");
             toast("Reading your library again.", "info");
           }}>Rebuild index</button></>}>

@@ -22,13 +22,17 @@ const FILTERS = [
   { value: "noalbum", label: "Not in any album", icon: <FolderMinus aria-hidden /> },
 ];
 
+/** What each page was showing, so coming back to it shows the same thing (for as long as Astryx is open). */
+const VIEWS = new Map<string, { picks: string[]; fresh: boolean; query: string }>();
+
 export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpYear?: number; onlyNew?: boolean }) {
   const albums = useApp((s) => s.albums);
   const summary = useApp((s) => s.summary);
   const sel = useApp((s) => s.sel);
   const unlocked = useApp((s) => s.hiddenUnlocked);
   // Filters combine: pick any mix, and an item shows when it matches one of them. None picked is All.
-  const [picks, setPicks] = useState<string[]>([]);
+  const saved = onlyNew ? undefined : VIEWS.get(scope);
+  const [picks, setPicks] = useState<string[]>(saved?.picks ?? []);
   const kind = picks.length ? picks.join(",") : "all";
   const togglePick = (v: string) => {
     if (v === "all") return setPicks([]);
@@ -37,9 +41,9 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
       return FILTERS.map((f) => f.value).filter((x) => next.includes(x)); // keep a stable order
     });
   };
-  const [fresh, setFresh] = useState(!!onlyNew);
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
+  const [fresh, setFresh] = useState(saved?.fresh ?? !!onlyNew);
+  const [search, setSearch] = useState(saved?.query.trim() ?? "");
+  const [query, setQuery] = useState(saved?.query ?? "");
   const [zoom, setZoom] = useState(() => Number(localStorage.getItem("astryx.zoom") ?? 1));
   const [visibleYm, setVisibleYm] = useState<number | null>(null);
   const [totals, setTotals] = useState<{ count: number; bytes: number; sections: Section[] } | null>(null);
@@ -51,7 +55,8 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
     const t = window.setTimeout(() => setSearch(query.trim()), 220);
     return () => window.clearTimeout(t);
   }, [query]);
-  useEffect(() => { setPicks([]); setQuery(""); setFresh(!!onlyNew); }, [scope, onlyNew]);
+  // Each page gets its own instance (keyed in App), so this always saves under the right page.
+  useEffect(() => { if (!onlyNew) VIEWS.set(scope, { picks, fresh, query }); }, [scope, onlyNew, picks, fresh, query]);
 
   const version = useApp((s) => s.libraryVersion);
   useEffect(() => {

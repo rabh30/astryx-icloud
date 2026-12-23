@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { Check3, Empty, Spinner } from "../components/ui";
 import { call, EngineError, onEngine } from "../lib/engine";
-import { bytes, dateTime, num } from "../lib/format";
+import { bytes, dateTime, num, relative } from "../lib/format";
 import type { DriveItem } from "../lib/types";
 import { useApp } from "../store/app";
 
@@ -25,16 +25,22 @@ export function DrivePage() {
   const [items, setItems] = useState<DriveItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dir, setDir] = useState(1);
+  const [refreshedAt, setRefreshedAt] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (p: string, refresh = false) => {
-    setItems(null);
+    if (refresh) setRefreshing(true);
+    else setItems(null);
     setError(null);
     try {
       const r = await call<{ items: DriveItem[] }>("drive.list", { path: p, refresh });
       setItems(r.items);
+      setRefreshedAt(Date.now() / 1000);
     } catch (e) {
       setError((e as EngineError).message);
       setItems([]);
+    } finally {
+      setRefreshing(false);
     }
   }, []);
   useEffect(() => { void load(path); }, [path, load]);
@@ -50,14 +56,33 @@ export function DrivePage() {
     return null;
   };
   const inheritFrom = path ? pickedBy(path) : null;
-  const toggle = (it: DriveItem) => updateSel((s) => {
-    if (inheritFrom) return; // the whole folder is already picked
+  // Unticking something inside a picked folder: pick the folder's other contents instead, level by level.
+  const splitOut = async (top: string, it: DriveItem) => {
+    const add: DriveItem[] = [];
+    const rel = path.slice(top.length).split("/").filter(Boolean);
+    let at = top;
+    for (const seg of rel) {
+      const r = await call<{ items: DriveItem[] }>("drive.list", { path: at, refresh: false });
+      const next = `${at}/${seg}`;
+      add.push(...r.items.filter((c) => c.path !== next));
+      at = next;
+    }
+    add.push(...(items ?? []).filter((c) => c.path !== it.path));
+    updateSel((s) => {
+      s.drive.delete(top);
+      add.forEach((c) => s.drive.set(c.path, c));
+    });
+  };
+  const toggle = (it: DriveItem) => {
+    if (inheritFrom) { void splitOut(inheritFrom, it); return; }
+    updateSel((s) => {
     if (s.drive.has(it.path)) s.drive.delete(it.path);
     else {
       for (const k of [...s.drive.keys()]) if (k.startsWith(`${it.path}/`)) s.drive.delete(k);
       s.drive.set(it.path, it);
     }
   });
+  };
   const allHere = !!items?.length && (!!inheritFrom || items.every((i) => sel.drive.has(i.path)));
   const pickedHere = items?.filter((i) => sel.drive.has(i.path)) ?? [];
 
@@ -66,9 +91,20 @@ export function DrivePage() {
       <div className="page-head">
         <div className="grow">
           <h1 className="page-title">iCloud Drive</h1>
-          <div className="sub">Folders download with everything inside them, keeping their structure and dates.</div>
+          <div className="sub">
+            Folders download with everything inside them, keeping their structure and dates.
+            <span className="faint scope-synced">
+              <span className="scope-refresh-wrap">
+                <button className="icon-btn scope-refresh" onClick={() => !refreshing && void load(path, true)}
+                  aria-disabled={refreshing} data-busy={refreshing} aria-label={refreshing ? "Refreshing this folder" : "Refresh this folder"}>
+                  <RefreshCw aria-hidden />
+                </button>
+                <span className="scope-tip" role="tooltip">{refreshing ? "Refreshing…" : "Refresh from iCloud"}</span>
+              </span>
+              {refreshing ? "Refreshing from iCloud…" : refreshedAt ? `Refreshed ${relative(refreshedAt)}` : ""}
+            </span>
+          </div>
         </div>
-        <button className="btn" onClick={() => void load(path, true)}><RefreshCw aria-hidden /> Refresh</button>
       </div>
       <div className="toolbar">
         <nav className="crumbs" aria-label="Folder path">
@@ -85,7 +121,9 @@ export function DrivePage() {
         </nav>
         <div className="spacer" />
         {inheritFrom
-          ? <span className="badge">Whole folder selected</span>
+          ? <button className="btn btn-sm" title="Unpick the whole folder this is in" onClick={() => updateSel((s) => { s.drive.delete(inheritFrom); })}>
+              Unselect whole folder
+            </button>
           : items && items.length > 0 && (
             <button className="btn btn-sm" onClick={() => updateSel((s) => {
               items.forEach((i) => (allHere ? s.drive.delete(i.path) : s.drive.set(i.path, i)));

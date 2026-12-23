@@ -47,6 +47,7 @@ USER_ALBUMS = [
 ]
 SMART = ["Favorites", "Panoramas", "Screenshots", "Slo-mo", "Time-lapse", "Bursts", "Live", "Videos"]
 SPECIAL = ["Hidden", "Recently Deleted"]
+SHARED_COUNT = 24
 
 
 def _rng(*parts: Any) -> random.Random:
@@ -202,8 +203,20 @@ class DemoBackend(Backend):
                 if r.random() < 0.22:
                     album = r.randrange(len(USER_ALBUMS))
                     membership[f"album-{album}"].append(asset.id)
+            # An album a friend shares: their photos, not part of this library.
+            shared: list[Asset] = []
+            for i in range(SHARED_COUNT):
+                r = _rng("shared", i)
+                created = int(end - 86400 * (40 + i))
+                size = r.randint(180_000, 480_000)
+                a = Asset(id=f"S{i:05d}", master_id=f"SM{i:05d}", filename=f"Shared_{i + 1:03d}.JPG", kind="photo",
+                          size=size, created=created, added=created, width=4032, height=3024)
+                a.resources["original"] = Resource("original", a.filename, size)
+                shared.append(a)
+            membership["shared-trip"] = [a.id for a in shared]
             self._assets = assets
-            self._by_id = {a.id: a for a in assets}
+            self._shared = shared
+            self._by_id = {a.id: a for a in assets + shared}
             self._membership = membership
 
     def _visible(self) -> list[Asset]:
@@ -252,6 +265,7 @@ class DemoBackend(Backend):
                   for i, name in enumerate(USER_ALBUMS)]
         albums += [Album(f"smart-{name}", name, "smart", len(self._membership[f"smart-{name}"]))
                    for name in SMART + SPECIAL]
+        albums.append(Album("shared-trip", "Lake weekend", "shared", 0))  # iCloud gives no count for these
         return albums
 
     def iter_album(self, album_id: str) -> Iterator[Asset]:

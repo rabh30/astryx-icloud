@@ -25,6 +25,8 @@ export function planOptions(s: Settings, batch: BatchChoice) {
 export function usePlan(sel: Selection, settings: Settings | null, batch: BatchChoice | null, dest: string, checkExisting: boolean) {
   const [plan, setPlan] = useState<PlanPreview | null>(null);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const seq = useRef(0);
   const selKey = JSON.stringify(selectionPayload(sel));
   const optKey = settings && batch ? JSON.stringify(planOptions(settings, batch)) : "";
@@ -36,6 +38,7 @@ export function usePlan(sel: Selection, settings: Settings | null, batch: BatchC
     }
     const n = ++seq.current;
     setLoading(true);
+    setFailed(false);
     const t = window.setTimeout(async () => {
       try {
         const params = { selection: JSON.parse(selKey), options: JSON.parse(optKey), dest };
@@ -47,15 +50,15 @@ export function usePlan(sel: Selection, settings: Settings | null, batch: BatchC
           if (n === seq.current) setPlan(full);
         }
       } catch {
-        if (n === seq.current) setPlan(null);
+        if (n === seq.current) { setPlan(null); setFailed(true); }
       } finally {
         if (n === seq.current) setLoading(false);
       }
     }, 180);
     return () => window.clearTimeout(t);
-  }, [selKey, optKey, dest, checkExisting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selKey, optKey, dest, checkExisting, retry]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { plan, loading };
+  return { plan, loading, failed, retry: () => setRetry((r) => r + 1) };
 }
 
 /** A short name for a download, from what's in it. */

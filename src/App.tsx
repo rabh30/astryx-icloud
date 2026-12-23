@@ -3,7 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { useEffect } from "react";
 import { startUpdates } from "./store/updates";
 import { Backdrop } from "./components/shell/Backdrop";
-import { SelectionBar, Toasts } from "./components/shell/Overlays";
+import { DeleteProgress, SelectionBar, Toasts } from "./components/shell/Overlays";
 import { Sidebar } from "./components/shell/Sidebar";
 import { TitleBar } from "./components/shell/TitleBar";
 import { Spinner } from "./components/ui";
@@ -25,10 +25,10 @@ import logo from "./assets/logo.svg";
 function PageFor({ route }: { route: Route }) {
   switch (route.page) {
     case "overview": return <OverviewPage />;
-    case "library": return <LibraryPage scope="library" onlyNew={route.param === "new"} jumpYear={route.param && route.param !== "new" ? Number(route.param) : undefined} />;
-    case "album": return <LibraryPage scope={`album:${route.param}`} />;
-    case "hidden": return <LibraryPage scope="hidden" />;
-    case "deleted": return <LibraryPage scope="deleted" />;
+    case "library": return <LibraryPage key={route.param === "new" ? "library-new" : "library"} scope="library" onlyNew={route.param === "new"} jumpYear={route.param && route.param !== "new" ? Number(route.param) : undefined} />;
+    case "album": return <LibraryPage key={`album:${route.param}`} scope={`album:${route.param}`} />;
+    case "hidden": return <LibraryPage key="hidden" scope="hidden" />;
+    case "deleted": return <LibraryPage key="deleted" scope="deleted" />;
     case "albums": return <AlbumsPage initial={route.param} />;
     case "drive": return <DrivePage />;
     case "extras": return <ExtrasPage />;
@@ -91,6 +91,7 @@ export function App() {
             </AnimatePresence>
           ) : auth !== "unknown" ? <SignInPage /> : null}
           {signedIn && <SelectionBar />}
+          {signedIn && <DeleteProgress />}
         </main>
         {signedIn && <ErrorBoundary><ReviewSheet /></ErrorBoundary>}
         <Toasts />

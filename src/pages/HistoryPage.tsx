@@ -77,8 +77,13 @@ function HistoryRow({ job }: { job: JobSnapshot }) {
             <div className="row" style={{ paddingTop: 12, flexWrap: "wrap" }}>
               {job.failedItems > 0 && (
                 <button className="btn btn-primary btn-sm" onClick={async () => {
-                  await call("jobs.retryFailed", { id: job.id });
-                  toast(`Retrying ${num(job.failedItems)} files.`, "info");
+                  try {
+                    await call("jobs.retryFailed", { id: job.id });
+                  } catch (e) {
+                    toast((e as EngineError).message, "bad");
+                    return;
+                  }
+                  toast(`Retrying ${job.failedItems === 1 ? "1 file" : `${num(job.failedItems)} files`}.`, "info");
                   go("transfers");
                 }}><RotateCcw aria-hidden /> Retry {num(job.failedItems)} failed</button>
               )}

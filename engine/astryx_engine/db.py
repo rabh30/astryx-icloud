@@ -133,6 +133,10 @@ class Database:
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.execute("PRAGMA foreign_keys=OFF")
             self._conn.executescript(SCHEMA)
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(assets)")}
+            if "shared" not in cols:
+                # Photos from albums other people share: shown in that album only, never in your Library.
+                self._conn.execute("ALTER TABLE assets ADD COLUMN shared INTEGER NOT NULL DEFAULT 0")
             self.set_kv("schema_version", SCHEMA_VERSION)
 
     # ---- plumbing ------------------------------------------------------

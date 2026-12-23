@@ -79,6 +79,8 @@ interface AppState {
   jobs: Record<string, JobSnapshot>;
   toasts: Toast[];
   hiddenUnlocked: boolean;
+  /** A delete or free-up running now. */
+  deleting: { done: number; failed: number; total: number } | null;
   sidebarCollapsed: boolean;
   libraryVersion: number;
 
@@ -128,6 +130,7 @@ export const useApp = create<AppState>((set, get) => ({
   jobs: {},
   toasts: [],
   hiddenUnlocked: false,
+  deleting: null,
   sidebarCollapsed: false,
   libraryVersion: 0,
 
@@ -304,7 +307,11 @@ export function connectEngine() {
         void notify("Astryx", `${ev.data.title ?? "Download"} stopped. Open Astryx and press Resume.`);
         break;
       }
+      case "delete.progress":
+        st.setState({ deleting: ev.data });
+        break;
       case "delete.done": {
+        st.setState({ deleting: null });
         const d = ev.data;
         const n = (x: number) => `${x.toLocaleString("en-US")} ${x === 1 ? "item" : "items"}`;
         if (d.deleted) s.toast(`Moved ${n(d.deleted)} to Recently Deleted. You can restore them on any device for 30 days.`, "good");

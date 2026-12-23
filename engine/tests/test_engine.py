@@ -891,3 +891,15 @@ def test_select_all_while_searching_picks_only_the_matches(synced):
     term = name[:6]
     shown = synced.index.timeline("library", "all", search=term)["count"]
     assert 0 < len(synced.library_ids("library", "all", search=term)) == shown < synced.index.summary()["count"]
+
+
+def test_shared_albums_show_their_photos_but_never_in_your_library(synced, tmp_path):
+    sid = synced.db.scalar("SELECT id FROM albums WHERE kind='shared'")
+    ids = synced.index.asset_ids(f"album:{sid}")
+    assert len(ids) == 24
+    assert not set(ids) & set(synced.index.asset_ids("library"))
+    assert next(a for a in synced.index.albums() if a["id"] == sid)["count"] == 24
+    check = synced.delete_preview({"photos": {"albums": [sid]}}, freeUp=False)
+    assert check["count"] == 0 and check["sharedByOthers"] == 24
+    snap = wait_job(synced, run_job(synced, {"photos": {"albums": [sid]}}, tmp_path / "out"))
+    assert snap["status"] == "done" and snap["failedItems"] == 0

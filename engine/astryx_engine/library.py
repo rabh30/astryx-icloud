@@ -115,7 +115,7 @@ class LibraryIndex:
             total = backend.count_library()
         except NotImplementedError:
             return False
-        known = self.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0") or 0
+        known = self.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0 AND shared=0") or 0
         self._progress("library", 0, total, force=True)
         new: list[Asset] = []
         run = scanned = 0
@@ -146,7 +146,7 @@ class LibraryIndex:
                     c.executemany("INSERT OR IGNORE INTO album_assets(album_id, asset_id) VALUES(?,?)",
                                   [(fav, a.id) for a in new if a.favorite])
             self._derive_smart(started)
-        now_known = self.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0") or 0
+        now_known = self.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0 AND shared=0") or 0
         if now_known != total:
             log.info("Quick check: %d items here, %d in iCloud; reading everything", now_known, total)
             return False
@@ -216,7 +216,9 @@ class LibraryIndex:
                 try:
                     for asset in backend.iter_album(album.id):
                         members.append(asset.id)
-                        if special:
+                        if album.kind == "shared":
+                            extra.append(asset)
+                        elif special:
                             if special == "hidden":
                                 asset.hidden = True
                             else:
@@ -230,7 +232,7 @@ class LibraryIndex:
                         self.db.execute(f"UPDATE assets SET seen_at=? WHERE {special}=1", (started,))
                     continue
                 if extra:
-                    self._upsert(extra, started)
+                    self._upsert(extra, started, shared=album.kind == "shared")
                 if special:
                     special_members[special] = set(members)
                 with self.db.tx() as c:
@@ -380,14 +382,14 @@ class LibraryIndex:
                     asset.deleted = True
                 seen.append(asset)
                 if len(seen) >= 400:
-                    if album["kind"] != "shared":  # other people's photos never join your Library
-                        added += self._count_new(seen)
-                        self._upsert(seen, started)
+                    added += self._count_new(seen)
+                    # Other people's photos are kept for their album only, never your Library.
+                    self._upsert(seen, started, shared=album["kind"] == "shared")
                     seen.clear()
                     self.bus.emit_throttled("scope.sync", {"scope": scope, "running": True, "done": len(members)}, every=0.4)
-            if seen and album["kind"] != "shared":
+            if seen:
                 added += self._count_new(seen)
-                self._upsert(seen, started)
+                self._upsert(seen, started, shared=album["kind"] == "shared")
             ids = set(members)
             with self.db.tx() as c:
                 if special == "hidden":
@@ -437,14 +439,14 @@ class LibraryIndex:
                 cond = "kind='video'" if row["name"] == "Videos" else "subtype='live'"
                 c.execute("DELETE FROM album_assets WHERE album_id=?", (row["id"],))
                 c.execute(f"INSERT INTO album_assets(album_id, asset_id) SELECT ?, id FROM assets "
-                          f"WHERE {cond} AND hidden=0 AND deleted=0", (row["id"],))
+                          f"WHERE {cond} AND hidden=0 AND deleted=0 AND shared=0", (row["id"],))
                 count = c.execute("SELECT COUNT(*) FROM album_assets WHERE album_id=?", (row["id"],)).fetchone()[0]
-                cover = c.execute(f"SELECT id FROM assets WHERE {cond} AND hidden=0 AND deleted=0 "
+                cover = c.execute(f"SELECT id FROM assets WHERE {cond} AND hidden=0 AND deleted=0 AND shared=0 "
                                   f"ORDER BY created DESC LIMIT 1").fetchone()
                 c.execute("UPDATE albums SET count=?, cover_id=? WHERE id=?",
                           (count, cover[0] if cover else None, row["id"]))
 
-    def _upsert(self, assets: list[Asset], seen: float) -> None:
+    def _upsert(self, assets: list[Asset], seen: float, shared: bool = False) -> None:
         """Hidden and Recently Deleted marks are only ever added here. Only reading those two lists
         themselves clears them (iCloud's other lists can include hidden items)."""
         now = time.time()
@@ -453,13 +455,15 @@ class LibraryIndex:
             extra = sum(r.size for k, r in a.resources.items() if k != "original")
             rows.append((a.id, a.master_id, a.filename, a.kind, a.subtype, a.size, extra, a.created, a.added,
                          ym_of(a.created), a.width, a.height, a.duration, int(a.favorite), int(a.hidden),
-                         int(a.deleted), resources_json(a), a.thumb_url, now, seen))
-        flags = "hidden=MAX(assets.hidden, excluded.hidden), deleted=MAX(assets.deleted, excluded.deleted),"
+                         int(a.deleted), resources_json(a), a.thumb_url, now, seen, int(shared)))
+        # Something that is in your own library is never "shared only", whichever list saw it first.
+        flags = ("hidden=MAX(assets.hidden, excluded.hidden), deleted=MAX(assets.deleted, excluded.deleted), "
+                 "shared=MIN(assets.shared, excluded.shared),")
         with self.db.tx() as c:
             c.executemany(
                 "INSERT INTO assets(id,master_id,filename,kind,subtype,size,extra_size,created,added,ym,width,height,"
-                "duration,favorite,hidden,deleted,resources,thumb_url,links_at,seen_at) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                "duration,favorite,hidden,deleted,resources,thumb_url,links_at,seen_at,shared) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                 "master_id=excluded.master_id, filename=excluded.filename, kind=excluded.kind, subtype=excluded.subtype,"
                 "size=excluded.size, extra_size=excluded.extra_size, created=excluded.created, added=excluded.added,"
                 "ym=excluded.ym, width=excluded.width, height=excluded.height, duration=excluded.duration,"
@@ -475,7 +479,7 @@ class LibraryIndex:
 
     # ---- reading -------------------------------------------------------
     def summary(self) -> dict[str, Any]:
-        base = "FROM assets WHERE hidden=0 AND deleted=0"
+        base = "FROM assets WHERE hidden=0 AND deleted=0 AND shared=0"
         totals = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b, "
                              f"SUM(kind='photo') p, SUM(kind='video') v, SUM(subtype='live') l, "
                              f"SUM({KIND_SQL['screenshot']}) s {base}")
@@ -516,14 +520,16 @@ class LibraryIndex:
             where.append("id IN (SELECT asset_id FROM album_assets WHERE album_id=?)")
             params.append(scope[6:])
             album = self.db.one("SELECT name, kind FROM albums WHERE id=?", (scope[6:],))
-            if not (album and album["kind"] == "smart" and album["name"] in SPECIAL_SCOPES):
-                where.append("hidden=0 AND deleted=0")
+            if album and album["kind"] == "shared":
+                where.append("deleted=0")
+            elif not (album and album["kind"] == "smart" and album["name"] in SPECIAL_SCOPES):
+                where.append("hidden=0 AND deleted=0 AND shared=0")
         elif scope == "hidden":
             where.append("hidden=1 AND deleted=0")  # deleted ones are in Recently Deleted only, as in Photos
         elif scope == "deleted":
             where.append("deleted=1")
         else:
-            where.append("hidden=0 AND deleted=0")
+            where.append("hidden=0 AND deleted=0 AND shared=0")
         # kind is one filter or a comma-separated mix ("video,favorite"): an item shows when it
         # matches any of them.
         parts = [KIND_SQL[k] for k in dict.fromkeys(str(kind or "all").split(",")) if k in KIND_SQL]
@@ -586,7 +592,7 @@ class LibraryIndex:
     def fresh_summary(self) -> dict[str, Any]:
         """Library items not yet on this PC, and when Astryx last saved a photo."""
         row = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets "
-                          f"WHERE hidden=0 AND deleted=0 AND NOT ({ON_PC})")
+                          f"WHERE hidden=0 AND deleted=0 AND shared=0 AND NOT ({ON_PC})")
         last = self.db.one("SELECT MAX(done_at) t, COUNT(*) n FROM ledger WHERE source='photo' AND variant='original'")
         return {"count": row["n"] or 0, "bytes": row["b"] or 0, "lastDownload": last["t"],
                 "everDownloaded": bool(last["n"])}
