@@ -1,8 +1,9 @@
 import {
-  Album, Aperture, Camera, Clock, Contact, Download, EyeOff, FolderOpen, Gauge, Heart, History, Images, LayoutGrid,
+  Album, Aperture, ChevronDown, Camera, Clock, Contact, Download, EyeOff, FolderOpen, Gauge, Heart, History, Images, LayoutGrid,
   Layers, PanelsTopLeft, Settings, Smartphone, Timer, Trash2, Users, Video, type LucideIcon,
 } from "lucide-react";
 import { motion } from "motion/react";
+import { useState } from "react";
 import { bytes, maskId, num } from "../../lib/format";
 import { useApp, type PageId } from "../../store/app";
 import { Ring } from "../ui";
@@ -26,8 +27,29 @@ function NavItem({ icon: Icon, label, page, param, count, extra }: {
       {active && <motion.span layoutId="nav-active" className="nav-active" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
       <Icon aria-hidden />
       <span className="ellipsis">{label}</span>
-      {extra ?? (count != null && count > 0 && <span className="count num">{num(count)}</span>)}
+      {extra ?? (count != null && <span className="count num">{num(count)}</span>)}
     </button>
+  );
+}
+
+/** A sidebar section that folds away. Its open/closed state is remembered between launches. */
+function NavGroup({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+  const key = `astryx.nav.${id}`;
+  const [open, setOpen] = useState(() => localStorage.getItem(key) !== "closed");
+  const toggle = () => {
+    setOpen((o) => {
+      localStorage.setItem(key, o ? "closed" : "open");
+      return !o;
+    });
+  };
+  return (
+    <div className="nav-group" data-open={open}>
+      <button className="nav-heading nav-fold" aria-expanded={open} onClick={toggle}>
+        <span>{label}</span>
+        <ChevronDown aria-hidden className="nav-chev" />
+      </button>
+      <div className="nav-body">{children}</div>
+    </div>
   );
 }
 
@@ -57,37 +79,33 @@ export function Sidebar() {
           <NavItem icon={Images} label="Library" page="library" count={summary?.count} />
         </div>
 
-        <div className="nav-group">
-          <div className="nav-heading">Media types</div>
+        <NavGroup id="media" label="Media types">
           {smart.map((a) => (
             <NavItem key={a.id} icon={SMART_ICONS[a.name]} label={a.name === "Live" ? "Live Photos" : a.name} page="album" param={a.id} count={a.count} />
           ))}
           <NavItem icon={EyeOff} label="Hidden" page="hidden" count={summary?.hidden.count} />
           <NavItem icon={Trash2} label="Recently Deleted" page="deleted" count={summary?.deleted.count} />
-        </div>
+        </NavGroup>
 
-        <div className="nav-group">
-          <div className="nav-heading">Albums</div>
+        <NavGroup id="albums" label="Albums">
           <NavItem icon={LayoutGrid} label="All albums" page="albums" />
           {mine.map((a) => <NavItem key={a.id} icon={Album} label={a.name} page="album" param={a.id} count={a.count} />)}
           {albums.some((a) => a.kind === "shared") && <NavItem icon={Users} label="Shared albums" page="albums" param="shared" />}
-        </div>
+        </NavGroup>
 
-        <div className="nav-group">
-          <div className="nav-heading">iCloud</div>
+        <NavGroup id="icloud" label="iCloud">
           <NavItem icon={FolderOpen} label="iCloud Drive" page="drive" />
           <NavItem icon={Contact} label="Contacts & more" page="extras" />
-        </div>
+        </NavGroup>
 
-        <div className="nav-group">
-          <div className="nav-heading">Astryx</div>
+        <NavGroup id="astryx" label="Astryx">
           <NavItem
             icon={Download} label="Downloads" page="transfers"
             extra={running ? <span className="nav-ring"><Ring value={runningFrac} size={18} stroke={2.5} label={`${Math.round(runningFrac * 100)}% downloaded`} /></span> : undefined}
           />
           <NavItem icon={History} label="History" page="history" />
           <NavItem icon={Settings} label="Settings" page="settings" />
-        </div>
+        </NavGroup>
       </div>
 
       <UpdateChip />
