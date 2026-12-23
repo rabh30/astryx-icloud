@@ -730,3 +730,21 @@ def test_a_photo_restored_on_another_device_leaves_recently_deleted(synced):
         backend._assets.append(asset)
     _sync(synced, "full")
     assert synced.db.scalar("SELECT deleted FROM assets WHERE id=?", (restored,)) == 0
+
+
+def test_library_filters_combine(synced):
+    idx = synced.index
+    n = lambda kind: idx.timeline("library", kind)["count"]  # noqa: E731
+    videos, favs = n("video"), n("favorite")
+    both = synced.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0 AND kind='video' AND favorite=1")
+    assert n("video,favorite") == videos + favs - both
+    shots = n("screenshot")
+    assert shots > 0 and shots == synced.db.scalar(
+        "SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0 AND subtype='screenshot'")
+    loose = n("noalbum")
+    in_album = synced.db.scalar(
+        "SELECT COUNT(DISTINCT m.asset_id) FROM album_assets m JOIN albums a ON a.id=m.album_id "
+        "JOIN assets s ON s.id=m.asset_id WHERE a.kind='user' AND s.hidden=0 AND s.deleted=0")
+    assert loose == n("all") - in_album and loose > 0
+    assert n("all") == n("nonsense")  # unknown filters are ignored
+    assert len(idx.asset_ids("library", "video,favorite")) == n("video,favorite")

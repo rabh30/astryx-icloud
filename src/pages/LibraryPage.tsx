@@ -1,5 +1,5 @@
 /** Library, album, Hidden and Recently Deleted: one grid with different scopes. */
-import { Aperture, CloudDownload, Fingerprint, Heart, Image, Images, Lock, RefreshCw, Search, Video, ZoomIn, ZoomOut } from "lucide-react";
+import { Aperture, CloudDownload, Fingerprint, FolderMinus, Heart, Image, Images, Lock, RefreshCw, Search, Smartphone, Video, ZoomIn, ZoomOut } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Segmented } from "../components/ui";
@@ -18,6 +18,8 @@ const FILTERS = [
   { value: "video", label: "Videos", icon: <Video aria-hidden /> },
   { value: "live", label: "Live", icon: <Aperture aria-hidden /> },
   { value: "favorite", label: "Favourites", icon: <Heart aria-hidden /> },
+  { value: "screenshot", label: "Screenshots", icon: <Smartphone aria-hidden /> },
+  { value: "noalbum", label: "Not in any album", icon: <FolderMinus aria-hidden /> },
 ];
 
 export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpYear?: number; onlyNew?: boolean }) {
@@ -25,7 +27,16 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
   const summary = useApp((s) => s.summary);
   const sel = useApp((s) => s.sel);
   const unlocked = useApp((s) => s.hiddenUnlocked);
-  const [kind, setKind] = useState("all");
+  // Filters combine: pick any mix, and an item shows when it matches one of them. None picked is All.
+  const [picks, setPicks] = useState<string[]>([]);
+  const kind = picks.length ? picks.join(",") : "all";
+  const togglePick = (v: string) => {
+    if (v === "all") return setPicks([]);
+    setPicks((p) => {
+      const next = p.includes(v) ? p.filter((x) => x !== v) : [...p, v];
+      return FILTERS.map((f) => f.value).filter((x) => next.includes(x)); // keep a stable order
+    });
+  };
   const [fresh, setFresh] = useState(!!onlyNew);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -40,7 +51,7 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
     const t = window.setTimeout(() => setSearch(query.trim()), 220);
     return () => window.clearTimeout(t);
   }, [query]);
-  useEffect(() => { setKind("all"); setQuery(""); setFresh(!!onlyNew); }, [scope, onlyNew]);
+  useEffect(() => { setPicks([]); setQuery(""); setFresh(!!onlyNew); }, [scope, onlyNew]);
 
   const version = useApp((s) => s.libraryVersion);
   useEffect(() => {
@@ -157,8 +168,10 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
         {scope !== "deleted" && scope !== "hidden" && (
           <div className="chip-row" role="group" aria-label="Show">
             {FILTERS.filter((f) => !(album?.kind === "smart" && f.value !== "all" && ["Videos", "Live", "Favorites"].includes(album.name)))
+              .filter((f) => !(album && f.value === "noalbum") && !(album?.name === "Screenshots" && f.value === "screenshot"))
               .map((f) => (
-                <button key={f.value} className="chip" aria-pressed={kind === f.value} onClick={() => setKind(f.value)}>
+                <button key={f.value} className="chip" onClick={() => togglePick(f.value)}
+                  aria-pressed={f.value === "all" ? picks.length === 0 : picks.includes(f.value)}>
                   {f.icon}{f.label}
                 </button>
               ))}

@@ -25,6 +25,18 @@ log = logging.getLogger(__name__)
 # Smart albums whose membership we can work out from the asset itself.
 DERIVED_SMART = {"Videos", "Live"}
 SPECIAL_SCOPES = {"Hidden": "hidden", "Recently Deleted": "deleted"}
+# The Library's filters. Screenshots also go by Apple's Screenshots album, since the main list
+# doesn't say which items are screenshots.
+KIND_SQL = {
+    "photo": "kind='photo'",
+    "video": "kind='video'",
+    "live": "subtype='live'",
+    "favorite": "favorite=1",
+    "screenshot": "(subtype='screenshot' OR id IN (SELECT m.asset_id FROM album_assets m JOIN albums a "
+                  "ON a.id=m.album_id WHERE a.kind='smart' AND a.name='Screenshots'))",
+    "noalbum": "id NOT IN (SELECT m.asset_id FROM album_assets m JOIN albums a ON a.id=m.album_id "
+               "WHERE a.kind='user')",
+}
 # An asset counts as "on this PC" once its original has been saved by Astryx.
 ON_PC = "id IN (SELECT ref FROM ledger WHERE source='photo' AND variant='original')"
 
@@ -440,14 +452,11 @@ class LibraryIndex:
             where.append("deleted=1")
         else:
             where.append("hidden=0 AND deleted=0")
-        if kind == "photo":
-            where.append("kind='photo'")
-        elif kind == "video":
-            where.append("kind='video'")
-        elif kind == "live":
-            where.append("subtype='live'")
-        elif kind == "favorite":
-            where.append("favorite=1")
+        # kind is one filter or a comma-separated mix ("video,favorite"): an item shows when it
+        # matches any of them.
+        parts = [KIND_SQL[k] for k in dict.fromkeys(str(kind or "all").split(",")) if k in KIND_SQL]
+        if parts:
+            where.append("(" + " OR ".join(parts) + ")")
         if year:
             where.append("ym/100=?")
             params.append(year)
