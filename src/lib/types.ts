@@ -135,6 +135,8 @@ export interface AlbumInfo {
   name: string;
   kind: "user" | "smart" | "shared" | "folder";
   count: number;
+  /** iCloud's own count at the last full read; can be stale. */
+  icloud?: number;
   cover: string | null;
   bytes: number;
 }

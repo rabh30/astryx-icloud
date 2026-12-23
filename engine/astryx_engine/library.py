@@ -125,7 +125,7 @@ class LibraryIndex:
         except NotImplementedError:
             return False
         if new:
-            self._upsert(new, started)
+            self._upsert(new, started, visible=True)
             self._derive_smart(started)
         now_known = self.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0") or 0
         if now_known != total:
@@ -165,12 +165,12 @@ class LibraryIndex:
                     raise InterruptedError
                 buf.append(asset)
                 if len(buf) >= 400:
-                    self._upsert(buf, started)
+                    self._upsert(buf, started, visible=True)
                     done += len(buf)
                     buf.clear()
                     self._progress("library", done, max(total, done))
             if buf:
-                self._upsert(buf, started)
+                self._upsert(buf, started, visible=True)
                 done += len(buf)
             self._progress("library", done, max(total, done), force=True)
 
@@ -296,12 +296,12 @@ class LibraryIndex:
                 seen.append(asset)
                 if len(seen) >= 400:
                     added += self._count_new(seen)
-                    self._upsert(seen, started)
+                    self._upsert(seen, started, visible=not special)
                     seen.clear()
                     self.bus.emit_throttled("scope.sync", {"scope": scope, "running": True, "done": len(members)}, every=0.4)
             if seen:
                 added += self._count_new(seen)
-                self._upsert(seen, started)
+                self._upsert(seen, started, visible=not special)
             ids = set(members)
             with self.db.tx() as c:
                 if special == "hidden":
@@ -358,7 +358,10 @@ class LibraryIndex:
                 c.execute("UPDATE albums SET count=?, cover_id=? WHERE id=?",
                           (count, cover[0] if cover else None, row["id"]))
 
-    def _upsert(self, assets: list[Asset], seen: float) -> None:
+    def _upsert(self, assets: list[Asset], seen: float, visible: bool = False) -> None:
+        """visible=True: these came from the main library or an ordinary album, which never hold
+        hidden or deleted items, so any old Hidden/Recently Deleted mark is cleared (restored or
+        unhidden on another device). Otherwise the marks only ever get added here."""
         now = time.time()
         rows = []
         for a in assets:
@@ -366,6 +369,8 @@ class LibraryIndex:
             rows.append((a.id, a.master_id, a.filename, a.kind, a.subtype, a.size, extra, a.created, a.added,
                          ym_of(a.created), a.width, a.height, a.duration, int(a.favorite), int(a.hidden),
                          int(a.deleted), resources_json(a), a.thumb_url, now, seen))
+        flags = ("hidden=0, deleted=0," if visible else
+                 "hidden=MAX(assets.hidden, excluded.hidden), deleted=MAX(assets.deleted, excluded.deleted),")
         with self.db.tx() as c:
             c.executemany(
                 "INSERT INTO assets(id,master_id,filename,kind,subtype,size,extra_size,created,added,ym,width,height,"
@@ -374,8 +379,7 @@ class LibraryIndex:
                 "master_id=excluded.master_id, filename=excluded.filename, kind=excluded.kind, subtype=excluded.subtype,"
                 "size=excluded.size, extra_size=excluded.extra_size, created=excluded.created, added=excluded.added,"
                 "ym=excluded.ym, width=excluded.width, height=excluded.height, duration=excluded.duration,"
-                "favorite=excluded.favorite, hidden=MAX(assets.hidden, excluded.hidden),"
-                "deleted=MAX(assets.deleted, excluded.deleted), resources=excluded.resources,"
+                "favorite=excluded.favorite, " + flags + " resources=excluded.resources,"
                 "thumb_url=excluded.thumb_url, links_at=excluded.links_at, seen_at=excluded.seen_at",
                 rows)
 
@@ -507,12 +511,21 @@ class LibraryIndex:
                 "everDownloaded": bool(last["n"])}
 
     def albums(self) -> list[dict[str, Any]]:
-        rows = self.db.query("SELECT a.id, a.name, a.kind, a.count, a.cover_id, "
+        # Counted from what's here, by the same rule the album's page uses, so the sidebar and the
+        # page always agree. (iCloud's own number is kept as "icloud": it can be stale or include
+        # items already deleted.)
+        special = ",".join(f"'{n}'" for n in SPECIAL_SCOPES)
+        visible = f"(a.kind='smart' AND a.name IN ({special})) OR (s.hidden=0 AND s.deleted=0)"
+        rows = self.db.query("SELECT a.id, a.name, a.kind, a.count AS icloud, a.cover_id, "
+                             "(SELECT COUNT(*) FROM album_assets m JOIN assets s ON s.id=m.asset_id "
+                             f" WHERE m.album_id=a.id AND ({visible})) AS n, "
                              "(SELECT COALESCE(SUM(s.size+s.extra_size),0) FROM album_assets m "
-                             " JOIN assets s ON s.id=m.asset_id WHERE m.album_id=a.id) AS bytes "
+                             f" JOIN assets s ON s.id=m.asset_id WHERE m.album_id=a.id AND ({visible})) AS bytes, "
+                             "(SELECT m.asset_id FROM album_assets m JOIN assets s ON s.id=m.asset_id "
+                             f" WHERE m.album_id=a.id AND ({visible}) ORDER BY s.created DESC LIMIT 1) AS cover "
                              "FROM albums a ORDER BY a.sort")
-        return [{"id": r["id"], "name": r["name"], "kind": r["kind"], "count": r["count"], "cover": r["cover_id"],
-                 "bytes": r["bytes"]} for r in rows]
+        return [{"id": r["id"], "name": r["name"], "kind": r["kind"], "count": r["n"], "icloud": r["icloud"],
+                 "cover": r["cover"] or r["cover_id"], "bytes": r["bytes"]} for r in rows]
 
 
 def asset_row(r: Any) -> dict[str, Any]:

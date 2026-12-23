@@ -705,3 +705,28 @@ def test_library_refresh_is_the_quick_check(synced):
     synced.library_refresh_scope("library")
     wait_for(lambda: not synced.index.state["running"], 60)
     assert synced.index.state["mode"] == "quick" and calls["n"] == 0
+
+
+def test_sidebar_album_counts_match_what_the_album_page_shows(synced):
+    # Mark some of an album's items as deleted here (as after deleting them in Astryx).
+    album = synced.db.one("SELECT id FROM albums WHERE kind='user' ORDER BY sort LIMIT 1")
+    some = [r["asset_id"] for r in synced.db.query(
+        "SELECT asset_id FROM album_assets WHERE album_id=? LIMIT 3", (album["id"],))]
+    with synced.db.tx() as c:
+        c.executemany("UPDATE assets SET deleted=1 WHERE id=?", [(i,) for i in some])
+    for a in synced.index.albums():
+        page = synced.index.scope_info(f"album:{a['id']}")
+        assert a["count"] == page["count"], a["name"]
+        assert a["bytes"] == page["bytes"], a["name"]
+
+
+def test_a_photo_restored_on_another_device_leaves_recently_deleted(synced):
+    restored = synced.db.scalar("SELECT id FROM assets WHERE deleted=1 LIMIT 1")
+    backend = synced._backend
+    asset = backend._by_id[restored]
+    asset.deleted = False
+    backend._membership["smart-Recently Deleted"].remove(restored)
+    if asset not in backend._assets:
+        backend._assets.append(asset)
+    _sync(synced, "full")
+    assert synced.db.scalar("SELECT deleted FROM assets WHERE id=?", (restored,)) == 0

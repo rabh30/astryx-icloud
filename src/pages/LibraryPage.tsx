@@ -81,6 +81,16 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
     }
   };
 
+  const album = scope.startsWith("album:") ? albums.find((a) => a.id === scope.slice(6)) : undefined;
+  // Empty here but not in iCloud (a read that failed, or an old copy): read it again by itself.
+  const healed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!album || !info || info.running || libRunning || !totals || kind !== "all" || search || fresh) return;
+    if (totals.count > 0 || !(album.icloud ?? 0) || healed.current.has(album.id)) return;
+    healed.current.add(album.id);
+    void refresh();
+  }, [album, info, totals, libRunning, kind, search, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const jumped = useRef(false);
   useEffect(() => {
     if (!jumpYear || jumped.current || !totals) return;
@@ -90,7 +100,6 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
     window.setTimeout(() => grid.current?.scrollToYm(target.ym), 120);
   }, [jumpYear, totals]);
 
-  const album = scope.startsWith("album:") ? albums.find((a) => a.id === scope.slice(6)) : undefined;
   const title = scope === "library" ? "Library" : scope === "hidden" ? "Hidden" : scope === "deleted" ? "Recently Deleted"
     : album?.name === "Live" ? "Live Photos" : album?.name ?? "Album";
   const years = useMemo(() => {
