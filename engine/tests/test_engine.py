@@ -670,3 +670,38 @@ def test_quick_check_finds_recently_added_in_this_pyicloud(tmp_path, monkeypatch
     monkeypatch.setattr(ICloudBackend, "_photos", property(lambda self: SimpleNamespace()))
     with pytest.raises(NotImplementedError):  # then the quick check falls back to a full read
         list(backend.iter_recent())
+
+
+def _refresh(engine, scope):
+    engine.library_refresh_scope(scope)
+    wait_for(lambda: not engine.index.scope_info(scope)["running"], 60)
+    return engine.index.scope_info(scope)
+
+
+def test_refreshing_one_album_picks_up_new_photos_without_a_full_read(synced):
+    calls = _count_full_reads(synced)
+    album = synced.db.one("SELECT id, count FROM albums WHERE kind='user' ORDER BY sort LIMIT 1")
+    _add_photo(synced, "NEWALBUM1")
+    synced._backend._membership[album["id"]].insert(0, "NEWALBUM1")
+    info = _refresh(synced, f"album:{album['id']}")
+    assert calls["n"] == 0
+    assert info["count"] == album["count"] + 1 and info["bytes"] > 0 and info["syncedAt"]
+    assert synced.db.scalar("SELECT 1 FROM album_assets WHERE album_id=? AND asset_id='NEWALBUM1'", (album["id"],))
+    # It's in the main library too now.
+    assert synced.db.scalar("SELECT hidden=0 AND deleted=0 FROM assets WHERE id='NEWALBUM1'") == 1
+
+
+def test_refreshing_recently_deleted_drops_what_was_erased(synced):
+    gone = synced.db.scalar("SELECT id FROM assets WHERE deleted=1 LIMIT 1")
+    before = synced.index.scope_info("deleted")["count"]
+    synced._backend._membership["smart-Recently Deleted"].remove(gone)
+    info = _refresh(synced, "deleted")
+    assert info["count"] == before - 1
+    assert not synced.db.scalar("SELECT 1 FROM assets WHERE id=?", (gone,))
+
+
+def test_library_refresh_is_the_quick_check(synced):
+    calls = _count_full_reads(synced)
+    synced.library_refresh_scope("library")
+    wait_for(lambda: not synced.index.state["running"], 60)
+    assert synced.index.state["mode"] == "quick" and calls["n"] == 0

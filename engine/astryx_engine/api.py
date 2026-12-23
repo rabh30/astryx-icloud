@@ -57,6 +57,8 @@ class Engine:
             "library.sync": self.library_sync,
             "library.cancelSync": self.library_cancel,
             "library.summary": lambda: self.index.summary(),
+            "library.scopeInfo": lambda scope="library": self.index.scope_info(scope),
+            "library.refreshScope": self.library_refresh_scope,
             "library.timeline": self.library_timeline,
             "library.assets": self.library_assets,
             "library.ids": self.library_ids,
@@ -199,6 +201,10 @@ class Engine:
     def library_sync(self, mode: str = "full") -> dict[str, Any]:
         self._need_auth()
         return self.index.start_sync(mode)
+
+    def library_refresh_scope(self, scope: str = "library") -> dict[str, Any]:
+        self._need_auth()
+        return self.index.refresh_scope(scope)
 
     def library_cancel(self) -> dict[str, Any]:
         self.index.cancel_sync()

@@ -1,12 +1,12 @@
 /** Library, album, Hidden and Recently Deleted: one grid with different scopes. */
-import { Aperture, CloudDownload, Fingerprint, Heart, Image, Images, Lock, Search, Video, ZoomIn, ZoomOut } from "lucide-react";
+import { Aperture, CloudDownload, Fingerprint, Heart, Image, Images, Lock, RefreshCw, Search, Video, ZoomIn, ZoomOut } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Segmented } from "../components/ui";
 import { PhotoGrid, type GridHandle } from "../features/library/PhotoGrid";
 import { coarseCovers, toggleScope } from "../features/library/selection";
-import { call } from "../lib/engine";
-import { bytes, num, ymShort } from "../lib/format";
+import { call, onEngine } from "../lib/engine";
+import { bytes, num, relative, ymShort } from "../lib/format";
 import { windowsHello } from "../lib/native";
 import type { Section } from "../lib/types";
 import { useApp } from "../store/app";
@@ -50,6 +50,37 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
     return () => { live = false; };
   }, [scope, kind, search, fresh, version]);
 
+  // When this category was last read from iCloud, and whether it's being read now.
+  const [info, setInfo] = useState<{ syncedAt: number | null; running: boolean } | null>(null);
+  const [, tick] = useState(0);
+  const toast = useApp((s) => s.toast);
+  const libRunning = useApp((s) => !!s.sync?.running);
+  useEffect(() => {
+    let live = true;
+    call<{ syncedAt: number | null; running: boolean }>("library.scopeInfo", { scope }).then((r) => live && setInfo(r));
+    return () => { live = false; };
+  }, [scope, version, libRunning]);
+  useEffect(() => onEngine((ev) => {
+    if (ev.name !== "scope.sync" || ev.data.scope !== scope) return;
+    if (ev.data.running) setInfo((i) => ({ syncedAt: i?.syncedAt ?? null, running: true }));
+    else {
+      void call<{ syncedAt: number | null; running: boolean }>("library.scopeInfo", { scope }).then(setInfo);
+      if (ev.data.error) toast(ev.data.error, "bad");
+      else if (ev.data.found) toast(`Found ${num(ev.data.found)} new ${ev.data.found === 1 ? "item" : "items"} in iCloud.`, "info");
+    }
+  }), [scope, toast]);
+  useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 30_000); return () => window.clearInterval(t); }, []);
+  const refreshing = !!info?.running || (scope === "library" && libRunning);
+  const refresh = async () => {
+    setInfo((i) => ({ syncedAt: i?.syncedAt ?? null, running: true }));
+    try {
+      setInfo(await call<{ syncedAt: number | null; running: boolean }>("library.refreshScope", { scope }));
+    } catch (e) {
+      setInfo((i) => ({ syncedAt: i?.syncedAt ?? null, running: false }));
+      toast((e as Error).message, "bad");
+    }
+  };
+
   const jumped = useRef(false);
   useEffect(() => {
     if (!jumpYear || jumped.current || !totals) return;
@@ -88,9 +119,14 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
           <motion.h1 className="page-title" layoutId={`title-${scope}`}>{title}</motion.h1>
           <div className="sub num">
             {totals ? `${num(totals.count)} items, ${bytes(totals.bytes)}` : "Counting…"}
+            {info && <span className="faint scope-synced">{refreshing ? "Refreshing from iCloud…" : `Refreshed ${relative(info.syncedAt)}`}</span>}
             {sub && <span className="faint"> {sub}</span>}
           </div>
         </div>
+        <button className="btn btn-quiet scope-refresh" onClick={refresh} disabled={refreshing} data-busy={refreshing}
+          title={scope === "library" ? "Look for new photos and videos in iCloud" : `Read ${title} again from iCloud`}>
+          <RefreshCw aria-hidden /> {refreshing ? "Refreshing" : "Refresh"}
+        </button>
         <button
           className={`btn ${allOn ? "" : "btn-primary"}`} disabled={busy || !totals?.count}
           onClick={async () => { setBusy(true); try { await toggleScope(scope, kind, !allOn, fresh); } finally { setBusy(false); } }}

@@ -63,6 +63,8 @@ class LibraryIndex:
         self._sync_thread: threading.Thread | None = None
         self._cancel = threading.Event()
         self.state: dict[str, Any] = {"running": False, "phase": "idle", "done": 0, "total": 0, "error": None}
+        self._album_busy: set[str] = set()
+        self._album_lock = threading.Lock()
 
     @property
     def backend(self) -> Backend:
@@ -235,6 +237,112 @@ class LibraryIndex:
             self.state = {"running": False, "phase": "error", "done": 0, "total": 0,
                           "error": {"code": "unexpected", "message": f"Indexing stopped: {err}"}}
             self.bus.emit("library.sync", dict(self.state))
+
+    # ---- one category at a time -------------------------------------------
+    def _album_for(self, scope: str) -> Any:
+        if scope.startswith("album:"):
+            row = self.db.one("SELECT id, name, kind FROM albums WHERE id=?", (scope[6:],))
+        elif scope in ("hidden", "deleted"):
+            name = "Hidden" if scope == "hidden" else "Recently Deleted"
+            row = self.db.one("SELECT id, name, kind FROM albums WHERE kind='smart' AND name=?", (name,))
+        else:
+            row = None
+        return row
+
+    def scope_info(self, scope: str) -> dict[str, Any]:
+        """Item count, size and when this category was last read from iCloud."""
+        where, params = self._scope_sql(scope)
+        r = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets WHERE {where}", params)
+        album = self._album_for(scope)
+        whole = max(self.db.get_kv("library.lastFull") or 0, 0)
+        if album is None:
+            synced = self.db.get_kv("library.lastSync")
+            busy = bool(self.state.get("running"))
+        else:
+            # A full read covers every album too; whichever happened last counts.
+            synced = max(self.db.get_kv(f"album.synced.{album['id']}") or 0, whole) or None
+            busy = album["id"] in self._album_busy or bool(self.state.get("running"))
+        return {"count": r["n"], "bytes": r["b"], "syncedAt": synced, "running": busy}
+
+    def refresh_scope(self, scope: str) -> dict[str, Any]:
+        """Bring one category up to date. The library itself gets the quick check."""
+        album = self._album_for(scope)
+        if album is None:
+            self.start_sync("quick")
+            return self.scope_info(scope)
+        with self._album_lock:
+            if album["id"] in self._album_busy:
+                return self.scope_info(scope)
+            self._album_busy.add(album["id"])
+        threading.Thread(target=self._refresh_album, args=(scope, dict(album)), name="album-sync", daemon=True).start()
+        self.bus.emit("scope.sync", {"scope": scope, "running": True})
+        return self.scope_info(scope)
+
+    def _refresh_album(self, scope: str, album: dict[str, Any]) -> None:
+        started = time.time()
+        error = None
+        added = 0
+        try:
+            backend = self.backend
+            special = SPECIAL_SCOPES.get(album["name"]) if album["kind"] == "smart" else None
+            members: list[str] = []
+            seen: list[Asset] = []
+            for asset in backend.iter_album(album["id"]):
+                members.append(asset.id)
+                if special == "hidden":
+                    asset.hidden = True
+                elif special == "deleted":
+                    asset.deleted = True
+                seen.append(asset)
+                if len(seen) >= 400:
+                    added += self._count_new(seen)
+                    self._upsert(seen, started)
+                    seen.clear()
+                    self.bus.emit_throttled("scope.sync", {"scope": scope, "running": True, "done": len(members)}, every=0.4)
+            if seen:
+                added += self._count_new(seen)
+                self._upsert(seen, started)
+            ids = set(members)
+            with self.db.tx() as c:
+                if special == "hidden":
+                    # Unhidden on another device: back in the main library.
+                    stale = [r[0] for r in c.execute("SELECT id FROM assets WHERE hidden=1").fetchall() if r[0] not in ids]
+                    c.executemany("UPDATE assets SET hidden=0 WHERE id=?", [(i,) for i in stale])
+                elif special == "deleted":
+                    # Gone from Recently Deleted: erased, or put back (the next library check finds those again).
+                    stale = [r[0] for r in c.execute("SELECT id FROM assets WHERE deleted=1").fetchall() if r[0] not in ids]
+                    c.executemany("DELETE FROM assets WHERE id=?", [(i,) for i in stale])
+                    c.executemany("DELETE FROM album_assets WHERE asset_id=?", [(i,) for i in stale])
+                elif album["kind"] == "smart" and album["name"] == "Favorites":
+                    c.execute("UPDATE assets SET favorite=0 WHERE favorite=1")
+                    c.executemany("UPDATE assets SET favorite=1 WHERE id=?", [(i,) for i in ids])
+                if not (album["kind"] == "smart" and album["name"] in DERIVED_SMART):
+                    c.execute("DELETE FROM album_assets WHERE album_id=?", (album["id"],))
+                    c.executemany("INSERT OR IGNORE INTO album_assets(album_id, asset_id) VALUES(?,?)",
+                                  [(album["id"], m) for m in members])
+                    c.execute("UPDATE albums SET count=?, cover_id=? WHERE id=?",
+                              (len(members), members[0] if members else None, album["id"]))
+            self._derive_smart(started)
+            self.db.set_kv(f"album.synced.{album['id']}", time.time())
+            log.info("Category refreshed: %d items, %d new", len(members), added)
+        except BackendError as err:
+            error = err.message
+            log.warning("Category refresh failed (%s)", err.code)
+        except Exception as err:  # noqa: BLE001
+            error = "Astryx couldn't read this from iCloud. Try again in a minute."
+            log.warning("Category refresh failed (%s)", type(err).__name__)
+        finally:
+            with self._album_lock:
+                self._album_busy.discard(album["id"])
+            self.bus.emit("library.changed", {})
+            self.bus.emit("scope.sync", {"scope": scope, "running": False, "error": error, "found": added})
+
+    def _count_new(self, assets: list[Asset]) -> int:
+        n = 0
+        for a in assets:
+            if not self.db.scalar("SELECT 1 FROM assets WHERE id=?", (a.id,)):
+                n += 1
+        return n
 
     def _derive_smart(self, started: float) -> None:
         rows = self.db.query("SELECT id, name FROM albums WHERE kind='smart' AND name IN ('Videos','Live')")

@@ -346,3 +346,9 @@
 .del-kept li { margin: 2px 0; }
 .btn-delete { background: var(--bad); color: #fff; }
 .btn-delete:hover:not(:disabled) { filter: brightness(1.08); }
+
+/* Category header: when it was last read, and the Refresh button */
+.scope-synced { margin-left: 10px; }
+.scope-synced::before { content: ""; display: inline-block; width: 3px; height: 3px; margin: 0 10px 3px 0; border-radius: 50%; background: currentColor; vertical-align: middle; }
+.scope-refresh[data-busy="true"] svg { animation: spin 900ms linear infinite; }
+@media (prefers-reduced-motion: reduce) { .scope-refresh[data-busy="true"] svg { animation: none; } }

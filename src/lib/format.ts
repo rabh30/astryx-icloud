@@ -65,7 +65,10 @@ export function relative(ts: number | null | undefined): string {
   if (diff < 60) return "just now";
   if (diff < 3600) return `${Math.round(diff / 60)} min ago`;
   if (diff < 86400) return `${Math.round(diff / 3600)} h ago`;
-  if (diff < 86400 * 7) return `${Math.round(diff / 86400)} days ago`;
+  if (diff < 86400 * 7) {
+    const d = Math.round(diff / 86400);
+    return d === 1 ? "yesterday" : `${d} days ago`;
+  }
   return dateLong(ts);
 }
 
