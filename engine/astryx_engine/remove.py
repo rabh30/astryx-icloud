@@ -62,7 +62,7 @@ class Remover:
             chunk = ids[start:start + 900]
             marks = ",".join("?" * len(chunk))
             for r in self.db.query(f"SELECT ref, variant, path, size FROM ledger WHERE source='photo' "
-                                   f"AND variant IN ('original','live') AND ref IN ({marks})", chunk):
+                                   f"AND variant IN ('original','live','edited') AND ref IN ({marks})", chunk):
                 found[(r["ref"], r["variant"])] = (r["path"], int(r["size"]))
         return found
 
@@ -81,6 +81,8 @@ class Remover:
         entries = (selection.get("drive") or {}).get("items", [])
         if not entries:
             return
+        if free_up:
+            self.planner.forget_drive()  # compare with iCloud as it is now, not as it was when browsed
         files = self.planner.drive_files(entries)
         out["selected"] += len(files)
         if not free_up:
@@ -90,18 +92,21 @@ class Remover:
             out["bytes"] += sum(f[2] for f in files)
             return
         found: dict[str, tuple[str, int]] = {}
+        saved_at: dict[str, float] = {}
         refs = [f[0] for f in files]
         for start in range(0, len(refs), 900):
             chunk = refs[start:start + 900]
             marks = ",".join("?" * len(chunk))
-            for r in self.db.query(f"SELECT ref, path, size FROM ledger WHERE source='drive' AND variant='file' "
+            for r in self.db.query(f"SELECT ref, path, size, done_at FROM ledger WHERE source='drive' AND variant='file' "
                                    f"AND ref IN ({marks})", chunk):
                 found[r["ref"]] = (r["path"], int(r["size"]))
-        for ref, path, size, _top in files:
+                saved_at[r["ref"]] = float(r["done_at"] or 0)
+        for ref, path, size, _top, modified in files:
             entry = found.get(ref)
             if entry is None:
                 out["notOnPc"] += 1
-            elif not self._file_ok(entry, size):
+            elif not self._file_ok(entry, size) or (modified and saved_at.get(ref) and modified > saved_at[ref] + 2):
+                # Changed in iCloud after it was downloaded: the PC copy is older.
                 out["changed"] += 1
             else:
                 out["drive"].append({"path": path, "files": 1})
@@ -113,7 +118,7 @@ class Remover:
         rows = self._candidates(selection)
         live_rows = [r for r in rows if not r["deleted"]]
         out: dict[str, Any] = {"selected": len(rows), "alreadyDeleted": len(rows) - len(live_rows),
-                               "notOnPc": 0, "changed": 0, "liveMissing": 0, "ids": [], "bytes": 0,
+                               "notOnPc": 0, "changed": 0, "liveMissing": 0, "editsMissing": 0, "ids": [], "bytes": 0,
                                "drive": [], "driveFiles": 0}
         local = self._on_pc([r["id"] for r in live_rows]) if free_up else {}
         for r in live_rows:
@@ -128,6 +133,10 @@ class Remover:
                     continue
                 if "live" in res and not self._file_ok(local.get((r["id"], "live")), res["live"].size):
                     out["liveMissing"] += 1
+                    continue
+                # Edited on the iPhone: the edit lives only in iCloud until its edited copy is here.
+                if "edited" in res and not self._file_ok(local.get((r["id"], "edited")), res["edited"].size):
+                    out["editsMissing"] += 1
                     continue
             out["ids"].append(r["id"])
             out["bytes"] += int(r["size"] or 0) + int(r["extra_size"] or 0)

@@ -1,8 +1,9 @@
 import { Album as AlbumIcon, FolderClosed, Users } from "lucide-react";
 import { motion } from "motion/react";
 import { Thumb } from "../components/Thumb";
+import { toggleScope } from "../features/library/selection";
 import { Check3, Empty, Segmented } from "../components/ui";
-import { bytes, num } from "../lib/format";
+import { bytes, num, plural } from "../lib/format";
 import type { AlbumInfo } from "../lib/types";
 import { useApp } from "../store/app";
 import { useState } from "react";
@@ -16,6 +17,7 @@ const GROUPS = [
 export function AlbumsPage({ initial }: { initial?: string }) {
   const albums = useApp((s) => s.albums);
   const sel = useApp((s) => s.sel);
+  const settings = useApp((s) => s.settings);
   const go = useApp((s) => s.go);
   const updateSel = useApp((s) => s.updateSel);
   const [group, setGroup] = useState<"user" | "smart" | "shared">(initial === "shared" ? "shared" : "user");
@@ -29,7 +31,9 @@ export function AlbumsPage({ initial }: { initial?: string }) {
       <div className="page-head">
         <div className="grow">
           <h1 className="page-title">Albums</h1>
-          <div className="sub">Tick albums to download each into its own folder. A photo in several albums is saved once per album.</div>
+          <div className="sub">{settings?.layout === "album"
+            ? "Tick albums to download. Each album is saved in its own folder."
+            : "Tick albums to download. To save each album in its own folder, set Folder layout to By album in Settings."}</div>
         </div>
         <Segmented label="Album type" value={group} onChange={setGroup} options={GROUPS.map((g) => ({ value: g.value, label: g.label }))} />
       </div>
@@ -52,7 +56,11 @@ export function AlbumsPage({ initial }: { initial?: string }) {
           <motion.div className="album-grid" initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.03 } } }}>
             {list.map((a) => <AlbumCard key={a.id} album={a} picked={sel.albums.has(a.id) || (sel.all && a.kind !== "shared")}
               onOpen={() => go("album", a.id)}
-              onPick={() => updateSel((s) => (s.albums.has(a.id) ? s.albums.delete(a.id) : s.albums.add(a.id)))} />)}
+              onPick={() => {
+                const on = sel.albums.has(a.id) || (sel.all && a.kind !== "shared");
+                // Unticking an album that came with "Whole library" keeps the rest of the library picked.
+                void toggleScope(`album:${a.id}`, "all", !on);
+              }} />)}
           </motion.div>
         )}
       </div>
@@ -70,7 +78,7 @@ function AlbumCard({ album, picked, onOpen, onPick }: { album: AlbumInfo; picked
           {album.cover ? <Thumb id={album.cover} className="cov-fill" /> : <span className="ph-icon"><FolderClosed /></span>}
         </div>
         <div className="album-name ellipsis" style={{ marginTop: 8 }}>{album.name === "Live" ? "Live Photos" : album.name}</div>
-        <div className="album-meta num">{num(album.count)} items, {bytes(album.bytes)}</div>
+        <div className="album-meta num">{plural(album.count, "item")}, {bytes(album.bytes)}</div>
       </button>
     </motion.div>
   );

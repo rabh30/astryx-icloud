@@ -188,7 +188,7 @@ class Database:
             c.execute("DELETE FROM assets")
             c.execute("DELETE FROM albums")
             c.execute("DELETE FROM album_assets")
-            c.execute("DELETE FROM kv WHERE key LIKE 'library.%'")
+            c.execute("DELETE FROM kv WHERE key LIKE 'library.%' OR key LIKE 'album.synced.%'")
 
 
 def now() -> float:

@@ -4,9 +4,9 @@ import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Segmented } from "../components/ui";
 import { PhotoGrid, type GridHandle } from "../features/library/PhotoGrid";
-import { coarseCovers, toggleScope } from "../features/library/selection";
+import { coarseCovers, toggleScope, viewIds } from "../features/library/selection";
 import { call, onEngine } from "../lib/engine";
-import { bytes, num, relative, ymShort } from "../lib/format";
+import { bytes, num, plural, relative, ymShort } from "../lib/format";
 import { windowsHello } from "../lib/native";
 import type { Section } from "../lib/types";
 import { useApp } from "../store/app";
@@ -120,11 +120,23 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
     return [...ys.entries()].reverse(); // oldest at the top, like the grid
   }, [totals]);
 
-  const allOn = fresh ? kind === "all" && scope === "library" && (sel.fresh || sel.all) : kind === "all" && (
-    scope === "library" ? sel.all
-      : scope === "hidden" ? sel.hidden
-        : scope === "deleted" ? sel.deleted
-          : scope.startsWith("album:") ? sel.albums.has(scope.slice(6)) || sel.all : false);
+  // A filtered, searched or "Not on this PC" view is picked item by item, so it's "on" when every
+  // item it shows is picked.
+  const filtered = kind !== "all" || !!search || (fresh && scope !== "library");
+  const [shownIds, setShownIds] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!filtered || !totals || totals.count > 60_000) { setShownIds(null); return; }
+    let live = true;
+    void viewIds(scope, kind, search, fresh).then((r) => live && setShownIds(r));
+    return () => { live = false; };
+  }, [filtered, scope, kind, search, fresh, totals]);
+  const broad = scope === "library" ? sel.all
+    : scope === "hidden" ? sel.hidden
+      : scope === "deleted" ? sel.deleted
+        : scope.startsWith("album:") ? sel.albums.has(scope.slice(6)) || sel.all : false;
+  const allOn = filtered
+    ? !!shownIds?.length && (broad || shownIds.every((id) => sel.assets.has(id)))
+    : fresh ? scope === "library" && (sel.fresh || sel.all) : broad;
 
   if (scope === "hidden" && !unlocked) return <HiddenLock count={summary?.hidden.count ?? 0} />;
 
@@ -139,7 +151,7 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
         <div className="grow">
           <motion.h1 className="page-title" layoutId={`title-${scope}`}>{title}</motion.h1>
           <div className="sub num">
-            {totals ? `${num(totals.count)} items, ${bytes(totals.bytes)}` : "Counting…"}
+            {totals ? `${plural(totals.count, "item")}, ${bytes(totals.bytes)}` : "Counting…"}
             {info && (
               <span className="faint scope-synced">
                 <span className="scope-refresh-wrap">
@@ -157,9 +169,9 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
         </div>
         <button
           className={`btn ${allOn ? "" : "btn-primary"}`} disabled={busy || !totals?.count}
-          onClick={async () => { setBusy(true); try { await toggleScope(scope, kind, !allOn, fresh); } finally { setBusy(false); } }}
+          onClick={async () => { setBusy(true); try { await toggleScope(scope, kind, !allOn, fresh, search); } finally { setBusy(false); } }}
         >
-          {allOn ? "Clear selection" : kind === "all" && !fresh ? `Select all ${num(totals?.count ?? 0)}` : `Select these ${num(totals?.count ?? 0)}`}
+          {allOn ? (filtered || fresh ? `Unselect these ${num(totals?.count ?? 0)}` : "Unselect all") : !filtered && !fresh ? `Select all ${num(totals?.count ?? 0)}` : `Select these ${num(totals?.count ?? 0)}`}
         </button>
       </div>
       {scope === "library" && <hr className="rule-wipe swiss-only" />}
@@ -219,8 +231,11 @@ function HiddenLock({ count }: { count: number }) {
     setBusy(true);
     const res = await windowsHello("Unlock your Hidden album in Astryx");
     setBusy(false);
-    if (res === "verified" || res === "unavailable" || res === "disabled") {
+    if (res === "verified") unlock(true);
+    else if (res === "unavailable" || res === "disabled") {
+      // No Windows Hello on this PC: open it, but say there was no check.
       unlock(true);
+      useApp.getState().toast("Windows Hello isn't set up on this PC, so Hidden opened without a check.", "info");
     } else if (res === "canceled") setMsg("Unlock cancelled.");
     else setMsg("Windows Hello couldn’t confirm it’s you. Try again.");
   };

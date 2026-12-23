@@ -5,7 +5,7 @@ import { Check3, CountUp, Progress, Spinner } from "../components/ui";
 import { toggleScope } from "../features/library/selection";
 import { ReadingShow } from "../features/reading/ReadingShow";
 import { call } from "../lib/engine";
-import { bytes, duration, num, relative, speed } from "../lib/format";
+import { bytes, duration, num, plural, relative, speed } from "../lib/format";
 import { useApp } from "../store/app";
 
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.045 } } };
@@ -40,7 +40,10 @@ export function OverviewPage() {
     { label: "Drive, backups & other", v: other, c: "color-mix(in oklab, var(--text) 25%, transparent)" },
   ].filter((s) => s.v > 0);
 
+  // One-click downloads start from a clean selection, so nothing picked earlier rides along.
+  const fresh = () => useApp.getState().clearSel();
   const downloadAll = async () => {
+    fresh();
     await toggleScope("library", "all", true);
     setReview(true);
   };
@@ -79,6 +82,15 @@ export function OverviewPage() {
           <div className="ov-hero">
             <motion.section variants={rise} className="panel hero-card" aria-label="Library size">
               <div className="label">Photos and videos in iCloud</div>
+              {!summary?.count && (syncing || !summary?.lastSync) ? (
+                <div style={{ marginTop: 14 }}>
+                  <div style={{ fontSize: 22, fontWeight: 800 }}>Reading your library…</div>
+                  <p className="muted small" style={{ marginTop: 6 }}>
+                    {sync?.total ? `${num(sync.done ?? 0)} of ${num(sync.total)} items so far. ` : ""}
+                    Sizes and counts appear here as soon as it's done. You can browse while it reads.
+                  </p>
+                </div>
+              ) : <>
               <div style={{ marginTop: 10 }}>
                 <span className="hero-big num"><CountUp value={Number(value) || 0} format={(n) => (Number(value) % 1 ? n.toFixed(1) : String(Math.round(n)))} /></span>
                 <span className="hero-unit">{unit}</span>
@@ -95,6 +107,7 @@ export function OverviewPage() {
                 <div><div className="k">Years</div><div className="v num">{summary?.years.length ?? 0}</div></div>
                 {(summary?.hidden.count ?? 0) > 0 && <div><div className="k">Hidden</div><div className="v num">{num(summary!.hidden.count)}</div></div>}
               </div>
+              </>}
             </motion.section>
 
             <motion.section variants={rise} className="panel hero-card" aria-label="Downloads">
@@ -139,11 +152,11 @@ export function OverviewPage() {
           <motion.div variants={rise} className="quick" data-cols={summary?.fresh?.everDownloaded ? 4 : 3}>
             {summary?.fresh?.everDownloaded && (
               <button className="panel quick-btn quick-fresh" disabled={!summary.fresh.count}
-                onClick={() => { updateSel((s) => { s.fresh = true; }); setReview(true); }}>
+                onClick={() => { fresh(); updateSel((s) => { s.fresh = true; }); setReview(true); }}>
                 <CloudDownload aria-hidden /><b>New since last download</b>
                 <span className="num">
                   {summary.fresh.count
-                    ? `${num(summary.fresh.count)} items, ${bytes(summary.fresh.bytes)}`
+                    ? `${plural(summary.fresh.count, "item")}, ${bytes(summary.fresh.bytes)}`
                     : "Everything is on this PC"}
                   {summary.fresh.lastDownload ? `. Last download ${relative(summary.fresh.lastDownload)}.` : ""}
                 </span>
@@ -151,13 +164,14 @@ export function OverviewPage() {
             )}
             <button className="panel quick-btn" disabled={!thisYear} onClick={() => {
               if (!thisYear) return;
+              fresh();
               updateSel((s) => s.years.add(thisYear.year));
               setReview(true);
             }}>
               <CalendarRange aria-hidden /><b>Just {thisYear?.year ?? "this year"}</b>
-              <span className="num">{thisYear ? `${num(thisYear.count)} items, ${bytes(thisYear.bytes)}` : "Nothing yet"}</span>
+              <span className="num">{thisYear ? `${plural(thisYear.count, "item")}, ${bytes(thisYear.bytes)}` : "Nothing yet"}</span>
             </button>
-            <button className="panel quick-btn" onClick={async () => { await toggleScope("library", "video", true); setReview(true); }}>
+            <button className="panel quick-btn" disabled={!summary?.videos} onClick={async () => { fresh(); await toggleScope("library", "video", true); setReview(true); }}>
               <Video aria-hidden /><b>All videos</b>
               <span className="num">{num(summary?.videos ?? 0)} videos, usually the biggest files</span>
             </button>
@@ -199,7 +213,7 @@ export function OverviewPage() {
                   <div className="year-body">
                     <div className="grow">
                       <div className="year-num num">{y.year}</div>
-                      <div className="small muted num">{num(y.count)} items, {bytes(y.bytes)}</div>
+                      <div className="small muted num">{plural(y.count, "item")}, {bytes(y.bytes)}</div>
                     </div>
                     <Images aria-hidden size={18} className="faint" />
                   </div>

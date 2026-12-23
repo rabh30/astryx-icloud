@@ -15,7 +15,7 @@ import { motion } from "motion/react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check3, Empty, Spinner } from "../../components/ui";
 import { call } from "../../lib/engine";
-import { bytes, clock, num, ymLabel } from "../../lib/format";
+import { bytes, clock, num, plural, ymLabel } from "../../lib/format";
 import { thumbFor } from "../../lib/thumbs";
 import type { AssetItem, Section } from "../../lib/types";
 import { useApp } from "../../store/app";
@@ -411,7 +411,7 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
           if (row.kind === "header") {
             return (
               <div key={v.key} className="month-head" style={{ transform: `translateY(${v.start}px)`, height: row.h }}>
-                <MonthHeader section={row.section} scope={scope} kind={kind} search={search} itemAt={itemAt} start={row.start} />
+                <MonthHeader section={row.section} scope={scope} kind={kind} search={search} fresh={fresh} itemAt={itemAt} start={row.start} />
               </div>
             );
           }
@@ -457,8 +457,8 @@ interface Drag {
   hits: { index: number; item: AssetItem }[];
 }
 
-function MonthHeader({ section, scope, kind, search, itemAt, start }: {
-  section: Section; scope: Scope; kind: string; search: string; start: number;
+function MonthHeader({ section, scope, kind, search, fresh, itemAt, start }: {
+  section: Section; scope: Scope; kind: string; search: string; fresh: boolean; start: number;
   itemAt: (i: number) => AssetItem | undefined;
 }) {
   const sel = useApp((s) => s.sel);
@@ -479,7 +479,7 @@ function MonthHeader({ section, scope, kind, search, itemAt, start }: {
       <div>
         <h2 className="month-title">{ymLabel(section.ym)}</h2>
         <div className="month-meta faint num">
-          {num(section.count)} items, {bytes(section.bytes)}
+          {plural(section.count, "item")}, {bytes(section.bytes)}
           {section.onPc > 0 && (
             <span className="month-onpc" data-all={section.onPc >= section.count}>
               <Check aria-hidden />
@@ -492,7 +492,7 @@ function MonthHeader({ section, scope, kind, search, itemAt, start }: {
         className="btn btn-sm btn-quiet month-select" aria-pressed={on} disabled={busy}
         onClick={async () => {
           setBusy(true);
-          try { await toggleMonth(scope, kind, search, section.ym, !on); } finally { setBusy(false); }
+          try { await toggleMonth(scope, kind, search, section.ym, !on, fresh); } finally { setBusy(false); }
         }}
       >
         <Check3 on={on} partial={partial} plain />

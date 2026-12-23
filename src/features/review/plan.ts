@@ -72,7 +72,7 @@ export function titleFor(sel: Selection, albumName: (id: string) => string | und
   const albums = [...sel.albums];
   if (albums.length === 1) parts.push(albumName(albums[0]) ?? "1 album");
   else if (albums.length > 1) parts.push(`${albums.length} albums`);
-  if (sel.assets.size) parts.push(`${num(sel.assets.size)} picked photo${sel.assets.size === 1 ? "" : "s"}`);
+  if (sel.assets.size) parts.push(`${num(sel.assets.size)} picked ${sel.assets.size === 1 ? "item" : "items"}`);
   if (sel.hidden) parts.push("Hidden");
   if (sel.deleted) parts.push("Recently Deleted");
   if (sel.drive.size) parts.push(sel.drive.size === 1 ? `Drive: ${[...sel.drive.values()][0].name}` : `${sel.drive.size} Drive items`);

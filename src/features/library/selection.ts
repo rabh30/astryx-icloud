@@ -32,8 +32,13 @@ export function isPicked(sel: Selection, scope: Scope, item: Pick<AssetItem, "id
   return coarseCovers(sel, scope, item.ym) || sel.assets.has(item.id) || freshCovers(sel, scope, item.id);
 }
 
-async function ids(scope: Scope, opts: { kind?: string; year?: number; ym?: number; fresh?: boolean } = {}): Promise<string[]> {
-  return call<string[]>("library.ids", { scope, kind: opts.kind ?? "all", year: opts.year, ym: opts.ym, fresh: opts.fresh ?? false });
+async function ids(scope: Scope, opts: { kind?: string; year?: number; ym?: number; fresh?: boolean; search?: string } = {}): Promise<string[]> {
+  return call<string[]>("library.ids", { scope, kind: opts.kind ?? "all", year: opts.year, ym: opts.ym, fresh: opts.fresh ?? false, search: opts.search ?? "" });
+}
+
+/** The ids a page shows right now, with its filters, search and "Not on this PC". */
+export function viewIds(scope: Scope, kind: string, search: string, fresh: boolean): Promise<string[]> {
+  return ids(scope, { kind, search, fresh });
 }
 
 /** Turn the "New since last download" pick into single picks, so one can be taken out. */
@@ -109,10 +114,11 @@ export async function setItems(items: Pick<AssetItem, "id" | "ym">[], on: boolea
 }
 
 /** Tick or untick a whole month section in a grid. */
-export async function toggleMonth(scope: Scope, kind: string, search: string, ym: number, on: boolean) {
+export async function toggleMonth(scope: Scope, kind: string, search: string, ym: number, on: boolean, fresh = false) {
   const st = useApp.getState();
   const next = cloneSel(st.sel);
-  const simple = scope === "library" && kind === "all" && !search;
+  // Only an unfiltered month can be picked as a whole month; otherwise exactly what's shown.
+  const simple = scope === "library" && kind === "all" && !search && !fresh;
   if (on) {
     if (simple) {
       next.months.add(ym);
@@ -122,34 +128,34 @@ export async function toggleMonth(scope: Scope, kind: string, search: string, ym
         next.years.add(year.year);
       }
     } else {
-      for (const id of await ids(scope, { kind, ym })) next.assets.add(id);
+      for (const id of await ids(scope, { kind, ym, search, fresh })) next.assets.add(id);
     }
   } else {
     await splitFresh(next);
     if (coarseCovers(next, scope, ym)) await splitAround(next, scope, ym, st.summary);
-    const monthIds = await ids(scope, { kind: simple ? "all" : kind, ym });
+    const monthIds = await ids(scope, simple ? { ym } : { kind, ym, search, fresh });
     monthIds.forEach((id) => next.assets.delete(id));
   }
   useApp.setState({ sel: next });
 }
 
 /** Tick or untick everything in a scope (with the current filter). */
-export async function toggleScope(scope: Scope, kind: string, on: boolean, fresh = false) {
+export async function toggleScope(scope: Scope, kind: string, on: boolean, fresh = false, search = "") {
   const st = useApp.getState();
   const next = cloneSel(st.sel);
   if (fresh) {
-    if (scope === "library" && kind === "all") {
+    if (scope === "library" && kind === "all" && !search) {
       next.fresh = on;
       if (!on) (await ids("library", { fresh: true })).forEach((x) => next.assets.delete(x));
     } else {
-      const list = await ids(scope, { kind, fresh: true });
+      const list = await ids(scope, { kind, fresh: true, search });
       if (on) list.forEach((x) => next.assets.add(x));
       else {
         await splitFresh(next);
         list.forEach((x) => next.assets.delete(x));
       }
     }
-  } else if (kind === "all") {
+  } else if (kind === "all" && !search) {
     if (scope === "library") {
       next.all = on;
       if (on) { next.years.clear(); next.months.clear(); }
@@ -159,7 +165,9 @@ export async function toggleScope(scope: Scope, kind: string, on: boolean, fresh
       if (on) next.albums.add(id);
       else {
         next.albums.delete(id);
-        (await ids(scope)).forEach((x) => next.assets.delete(x));
+        const list = await ids(scope);
+        await dropFromBroad(next, list, st.summary); // picked as part of the whole library or a year
+        list.forEach((x) => next.assets.delete(x));
       }
     } else if (scope === "hidden") {
       next.hidden = on;
@@ -169,23 +177,27 @@ export async function toggleScope(scope: Scope, kind: string, on: boolean, fresh
       if (!on) (await ids("deleted")).forEach((x) => next.assets.delete(x));
     }
   } else {
-    const list = await ids(scope, { kind });
+    const list = await ids(scope, { kind, search });
     if (on) list.forEach((x) => next.assets.add(x));
     else {
-      if (scope === "library" && (next.all || next.years.size || next.months.size)) {
-        // Unticking a filtered view inside a broad pick: keep the rest as single picks.
-        const drop = new Set(list);
-        const covered = (st.summary?.years ?? []).flatMap((y) => y.months.map((m) => m.ym))
-          .filter((ym) => coarseCovers(next, "library", ym));
-        next.all = false; next.years.clear(); next.months.clear();
-        for (const ym of covered) {
-          for (const x of await ids("library", { ym })) if (!drop.has(x)) next.assets.add(x);
-        }
-      }
+      await dropFromBroad(next, list, st.summary);
       list.forEach((x) => next.assets.delete(x));
     }
   }
   useApp.setState({ sel: next });
+}
+
+/** Take some items out of a whole-library, year or month pick: the rest stay picked one by one. */
+async function dropFromBroad(next: Selection, list: string[], summary: { years: { months: { ym: number }[] }[] } | null | undefined) {
+  if (!(next.all || next.years.size || next.months.size)) return;
+  const drop = new Set(list);
+  const covered = (summary?.years ?? []).flatMap((y) => y.months.map((m) => m.ym))
+    .filter((ym) => coarseCovers(next, "library", ym));
+  const touched = covered.length ? covered : [];
+  next.all = false; next.years.clear(); next.months.clear();
+  for (const ym of touched) {
+    for (const x of await ids("library", { ym })) if (!drop.has(x)) next.assets.add(x);
+  }
 }
 
 export function cloneSel(s: Selection): Selection {

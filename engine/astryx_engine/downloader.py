@@ -181,7 +181,8 @@ class JobRunner:
         except Exception as err:  # noqa: BLE001
             log.exception("Job %s stopped", self.id)
             self.db.execute("UPDATE jobs SET status='paused', note=? WHERE id=?",
-                            (f"Stopped by an unexpected problem: {err}. Press Resume to try again.", self.id))
+                            ("Stopped by an unexpected problem. Press Resume to try again.", self.id))
+            self.m.bus.emit("job.stopped", {"id": self.id, "title": self.job().get("title")})
         finally:
             elapsed = prior + (time.monotonic() - started)
             self.db.execute("UPDATE jobs SET elapsed=? WHERE id=?", (elapsed, self.id))
@@ -230,9 +231,17 @@ class JobRunner:
         if not pending:
             return
         job = self.job()
-        need = sum(i["size"] for i in pending)
+        # Only what still has to come down counts: files already there at full size are skipped.
+        need = 0
+        for i in pending:
+            try:
+                if i["size"] and self._target(i).stat().st_size == i["size"]:
+                    continue
+            except OSError:
+                pass
+            need += int(i["size"] or 0)
         space = disk_info(job["dest"])
-        if space["ok"] and space["free"] < need + SPACE_MARGIN:
+        if need and space["ok"] and space["free"] < need + SPACE_MARGIN:
             self.pause_flag.set()
             short = need + SPACE_MARGIN - space["free"]
             self.db.execute("UPDATE jobs SET note=? WHERE id=?", (
@@ -361,6 +370,20 @@ class JobRunner:
     def _target(self, item: dict[str, Any]) -> Path:
         return Path(self.job_dest) / item["rel_path"]
 
+    def _saved_elsewhere(self, item: dict[str, Any], target: Path, expected: int) -> bool:
+        root = Path(self.job_dest).resolve()
+        for r in self.db.query("SELECT path FROM ledger WHERE source=? AND ref=? AND variant=?",
+                               (item["source"], item["ref"], item["variant"])):
+            other = Path(r["path"])
+            try:
+                if other.resolve() == target.resolve() or root not in other.resolve().parents:
+                    continue
+                if other.stat().st_size == expected:
+                    return True
+            except OSError:
+                continue
+        return False
+
     @property
     def job_dest(self) -> str:
         if not hasattr(self, "_dest"):
@@ -370,6 +393,12 @@ class JobRunner:
     def _download(self, item: dict[str, Any], slot: int) -> str:
         target = self._target(item)
         expected = int(item["size"] or 0)
+        if item["source"] == "extra":
+            # Contacts, calendars and reminders change all the time and have no size to compare:
+            # always write a fresh export.
+            target.parent.mkdir(parents=True, exist_ok=True)
+            self._write_extra(item, target)
+            return "done"
         # Already there? Same size means it's ours (or identical); keep it.
         if target.exists():
             existing = target.stat().st_size
@@ -388,10 +417,11 @@ class JobRunner:
                 target = self._target(item)
                 if target.exists() and target.stat().st_size == expected:
                     return "skipped"
+        # Already saved in this folder under another name (layout or batch folders changed, or it
+        # was hidden or in Recently Deleted then): don't download a second copy.
+        if expected and self._saved_elsewhere(item, target, expected):
+            return "skipped"
         target.parent.mkdir(parents=True, exist_ok=True)
-        if item["source"] == "extra":
-            self._write_extra(item, target)
-            return "done"
         part = Path(str(target) + PART_SUFFIX)
         offset = part.stat().st_size if part.exists() else 0
         if expected and offset >= expected:
@@ -400,8 +430,11 @@ class JobRunner:
         download = self._open(item, offset)
         if download.offset != offset:
             offset = 0  # the server ignored our range request: start over
-        if expected and download.total and download.total != expected and item["source"] == "photo":
+        if expected and download.total and download.total != expected and item["source"] in ("photo", "drive"):
+            # Changed in iCloud since it was listed: take the size iCloud sends now.
             expected = download.total
+            self.db.execute("UPDATE job_items SET size=? WHERE job_id=? AND seq=?", (expected, self.id, item["seq"]))
+            item["size"] = expected
         name = target.name
         mode = "ab" if offset else "wb"
         written = offset
@@ -539,6 +572,7 @@ class JobManager:
         self.planner = planner
         self._backend = backend_getter
         self.runners: dict[str, JobRunner] = {}
+        self._resume_after: set[str] = set()
         self.limiter = RateLimiter()
         self.apply_settings()
         self.awake = KeepAwake()
@@ -609,6 +643,10 @@ class JobManager:
         with self._lock:
             if self.runners.get(runner.id) is runner:
                 self.runners.pop(runner.id, None)
+            if runner.id in self._resume_after:
+                # Resume was pressed while it was still stopping: start it now.
+                self._resume_after.discard(runner.id)
+                self.db.execute("UPDATE jobs SET status='queued', note=NULL WHERE id=?", (runner.id,))
         self.emit_progress(runner.id, force=True)
         self.bus.emit("jobs.changed", {})
         self.awake_update()
@@ -642,7 +680,12 @@ class JobManager:
                 self.db.execute("UPDATE jobs SET status='queued', note=NULL WHERE id=?", (job_id,))
                 if runner and runner.thread and runner.thread.is_alive():
                     runner.thread.join(timeout=10)
-                self._start_runner(job_id)
+                if runner and runner.thread and runner.thread.is_alive():
+                    # Still finishing a file: it starts again by itself once it has stopped.
+                    self.db.execute("UPDATE jobs SET note='Resuming…' WHERE id=?", (job_id,))
+                    self._resume_after.add(job_id)
+                else:
+                    self._start_runner(job_id)
         self.bus.emit("jobs.changed", {})
         return self.snapshot(job_id)
 

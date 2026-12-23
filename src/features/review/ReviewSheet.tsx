@@ -9,7 +9,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { CountUp, Segmented, Switch } from "../../components/ui";
 import { call, EngineError } from "../../lib/engine";
-import { bytes, num } from "../../lib/format";
+import { bytes, num, plural } from "../../lib/format";
 import { pickFolder } from "../../lib/native";
 import type { BatchMode, DiskInfo } from "../../lib/types";
 import { selectionIsEmpty, selectionPayload, useApp } from "../../store/app";
@@ -73,6 +73,7 @@ function SheetBody({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   const need = plan ? Math.max(0, plan.bytes - plan.haveBytes) : 0;
+  const newUnits = plan ? Math.max(0, plan.units - plan.haveUnits) : 0;
   const short = disk?.ok && need > disk.free - 300_000_000;
   const title = titleFor(sel, (id) => albums.find((a) => a.id === id)?.name);
 
@@ -81,7 +82,7 @@ function SheetBody({ onClose }: { onClose: () => void }) {
     setStarting(true);
     try {
       const res = await call<{ id: string }>("jobs.start", { selection: selectionPayload(sel), options: planOptions(settings, batch), dest, title });
-      void setSettings({ batchMode: batch.mode, batchSize: batch.size, batchGb: batch.gb, batchOrder: batch.order, pauseEachBatch: batch.pauseEach, batchFolders: batch.folders });
+      void setSettings({ destination: dest, batchMode: batch.mode, batchSize: batch.size, batchGb: batch.gb, batchOrder: batch.order, pauseEachBatch: batch.pauseEach, batchFolders: batch.folders });
       void useApp.getState().refreshJobs();
       toast(`Download started: ${title}.`, "good");
       clearSel();
@@ -107,8 +108,8 @@ function SheetBody({ onClose }: { onClose: () => void }) {
 
       <div className="sheet-body scroll">
         <div className="summary-strip">
-          <div><div className="k">Items</div><div className="v num"><CountUp value={plan?.units ?? 0} /></div></div>
-          <div><div className="k">Size</div><div className="v num">{plan ? bytes(plan.bytes) : "—"}</div></div>
+          <div><div className="k">To download</div><div className="v num"><CountUp value={newUnits} /></div></div>
+          <div><div className="k">Size</div><div className="v num">{plan ? bytes(need) : "—"}</div></div>
           <div><div className="k">Batches</div><div className="v num"><CountUp value={plan?.batchCount ?? 0} /></div></div>
         </div>
         {plan && plan.files !== plan.units && (
@@ -117,7 +118,9 @@ function SheetBody({ onClose }: { onClose: () => void }) {
         {plan && plan.haveUnits > 0 && (
           <motion.div className="note-banner info" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <Layers aria-hidden />
-            <span className="small">{num(plan.haveUnits)} items ({bytes(plan.haveBytes)}) are already in this folder and will be skipped.</span>
+            <span className="small">{newUnits === 0
+              ? `All ${num(plan.haveUnits)} are already in this folder. There's nothing new to download.`
+              : `${plural(plan.haveUnits, "item")} (${bytes(plan.haveBytes)}) already in this folder will be skipped.`}</span>
           </motion.div>
         )}
         {plan?.warnings.map((w) => (
@@ -230,9 +233,9 @@ function SheetBody({ onClose }: { onClose: () => void }) {
         <button className="btn btn-quiet" onClick={() => { clearSel(); onClose(); }}>Clear selection</button>
         <div className="grow" />
         {loading && <Loader2 className="spin faint" size={18} aria-label="Updating" />}
-        <button className="btn btn-primary btn-lg" disabled={!plan || !plan.units || !dest || starting || selectionIsEmpty(sel)} onClick={() => void start()}>
+        <button className="btn btn-primary btn-lg" disabled={!plan || !newUnits || !dest || starting || selectionIsEmpty(sel)} onClick={() => void start()}>
           <ArrowDownToLine aria-hidden />
-          {starting ? "Starting…" : plan ? `Download ${num(plan.units)} item${plan.units === 1 ? "" : "s"}` : "Download"}
+          {starting ? "Starting…" : !plan ? "Download" : newUnits === 0 ? "Nothing new to download" : `Download ${plural(newUnits, "item")}`}
         </button>
       </div>
     </div>

@@ -273,3 +273,14 @@
 .nav-group[data-open="false"] .nav-body > .nav-item:not([aria-current="page"]) { display: none; }
 .app[data-collapsed="true"] .nav-group .nav-body > .nav-item { display: flex; }
 @media (prefers-reduced-motion: reduce) { .nav-chev { transition: none; } }
+
+/* The selection bar fits any window: the count never wraps, and the quiet buttons drop to icons
+   (with their names as tooltips) when space is short. */
+.selbar-wrap { container-type: inline-size; padding: 0 16px; }
+.selbar { max-width: 100%; min-width: 0; }
+.selbar > .grow { min-width: max-content; }
+.selbar .sel-count, .selbar .sel-meta { white-space: nowrap; }
+@container (max-width: 700px) {
+  .selbar .btn-quiet .sel-lbl { display: none; }
+  .selbar .btn-quiet { padding: 0 11px; }
+}

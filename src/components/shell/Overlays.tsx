@@ -34,13 +34,13 @@ export function SelectionBar() {
               <div className="sel-count"><CountUp value={plan?.units ?? 0} /> selected</div>
               <div className="sel-meta num">{plan ? `${bytes(plan.bytes)}${plan.files !== plan.units ? `, ${num(plan.files)} files` : ""}` : "Adding up…"}</div>
             </div>
-            <button className="btn btn-quiet" onClick={clearSel}><X aria-hidden /> Clear</button>
+            <button className="btn btn-quiet" onClick={clearSel} title="Clear selection"><X aria-hidden /><span className="sel-lbl">Clear</span></button>
             {hasPhotos && <>
               <button className="btn btn-quiet" onClick={() => setDel("freeUp")} title="Remove from iCloud only what is safely on this PC">
-                <HardDriveDownload aria-hidden /> Free up space
+                <HardDriveDownload aria-hidden /><span className="sel-lbl">Free up space</span>
               </button>
               <button className="btn btn-quiet btn-danger" onClick={() => setDel("delete")} title="Move to Recently Deleted in iCloud">
-                <Trash2 aria-hidden /> Delete
+                <Trash2 aria-hidden /><span className="sel-lbl">Delete</span>
               </button>
             </>}
             <button className="btn btn-primary" onClick={() => setReview(true)}><ArrowDownToLine aria-hidden /> Review download</button>

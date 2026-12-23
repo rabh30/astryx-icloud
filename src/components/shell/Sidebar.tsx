@@ -63,7 +63,7 @@ export function Sidebar() {
   const smart = albums
     .filter((a) => a.kind === "smart" && SMART_ICONS[a.name] && (a.count > 0 || (a.icloud ?? 0) > 0))
     .sort((a, b) => SMART_ORDER.indexOf(a.name) - SMART_ORDER.indexOf(b.name));
-  const mine = albums.filter((a) => a.kind === "user").slice(0, 6);
+  const mine = albums.filter((a) => a.kind === "user" && (a.count > 0 || (a.icloud ?? 0) > 0)).slice(0, 6);
   const running = Object.values(jobs).find((j) => j.status === "running")
     ?? Object.values(jobs).find((j) => j.status === "paused" || j.status === "queued");
   const runningFrac = running?.totalBytes ? running.doneBytes / running.totalBytes : 0;

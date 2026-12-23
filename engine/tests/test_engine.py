@@ -802,3 +802,92 @@ def test_hidden_marks_lost_in_older_versions_are_repaired_once(synced):
     wait_for(lambda: not synced.index.state["running"], 60)
     wait_for(lambda: synced.db.get_kv("library.marksFixed"), 60)
     assert _shown_outside_hidden(synced, ids) == 0
+
+
+# ---- found in the 1.11 audit ------------------------------------------------------------------
+def test_free_up_keeps_a_photo_whose_edits_were_not_saved(synced, tmp_path):
+    import json
+
+    aid = next(r["id"] for r in synced.db.query(
+        "SELECT id, resources FROM assets WHERE kind='photo' AND hidden=0 AND deleted=0 AND subtype=''")
+        if "edited" in json.loads(r["resources"]))
+    wait_job(synced, run_job(synced, {"photos": {"assets": [aid]}}, tmp_path / "out"))  # editedVersions off
+    check = synced.delete_preview({"photos": {"assets": [aid]}}, freeUp=True)
+    assert check["count"] == 0 and check["editsMissing"] == 1
+    job = synced.jobs_start({"photos": {"assets": [aid]}}, dict(OPTS, editedVersions=True, batch={"mode": "one"}),
+                            str(tmp_path / "out"), "x")
+    wait_job(synced, job["id"])
+    assert synced.delete_preview({"photos": {"assets": [aid]}}, freeUp=True)["count"] == 1
+
+
+def test_contacts_are_exported_fresh_every_time(synced, tmp_path):
+    dest = tmp_path / "out"
+    sel = {"extras": {"contacts": True}}
+    wait_job(synced, run_job(synced, sel, dest))
+    vcf = dest / "Contacts & Calendars" / "Contacts.vcf"
+    vcf.write_text("BEGIN:VCARD\nEND:VCARD\n", encoding="utf-8")  # stands in for an older export
+    snap = wait_job(synced, run_job(synced, sel, dest))
+    assert snap["status"] == "done"
+    assert vcf.read_text(encoding="utf-8").count("BEGIN:VCARD") == 146
+
+
+def test_deleting_a_hidden_item_leaves_hidden(synced):
+    aid = synced.db.scalar("SELECT id FROM assets WHERE hidden=1 AND deleted=0 LIMIT 1")
+    before = synced.index.summary()["hidden"]["count"]
+    synced.delete_start({"photos": {"assets": [aid]}}, freeUp=False)
+    _wait_delete(synced)
+    assert aid not in synced.index.asset_ids("hidden")
+    assert aid in synced.index.asset_ids("deleted")
+    assert synced.index.summary()["hidden"]["count"] == before - 1
+
+
+def test_a_failed_hidden_read_keeps_hidden_items(synced, monkeypatch):
+    before = set(synced.index.asset_ids("hidden"))
+    backend = synced._backend
+    real = backend.iter_album
+
+    def flaky(album_id):
+        if album_id == "smart-Hidden":
+            raise BackendError("network", "iCloud didn't answer")
+        yield from real(album_id)
+
+    monkeypatch.setattr(backend, "iter_album", flaky)
+    _sync(synced, "full")
+    assert set(synced.index.asset_ids("hidden")) == before and before
+
+
+def test_files_removed_from_this_pc_are_offered_again(synced, tmp_path):
+    aid = synced.db.scalar("SELECT id FROM assets WHERE kind='photo' AND hidden=0 AND deleted=0 AND subtype='' LIMIT 1")
+    wait_job(synced, run_job(synced, {"photos": {"assets": [aid]}}, tmp_path / "out"))
+    assert aid not in synced.index.asset_ids("library", fresh=True)
+    Path(synced.db.scalar("SELECT path FROM ledger WHERE ref=? AND variant='original'", (aid,))).unlink()
+    assert synced.index.check_on_pc() >= 1
+    assert aid in synced.index.asset_ids("library", fresh=True)
+
+
+def test_a_new_folder_layout_does_not_download_a_second_copy(synced, tmp_path):
+    aid = synced.db.scalar("SELECT id FROM assets WHERE kind='photo' AND hidden=0 AND deleted=0 AND subtype='' LIMIT 1")
+    dest = tmp_path / "out"
+    wait_job(synced, run_job(synced, {"photos": {"assets": [aid]}}, dest))
+    job = synced.jobs_start({"photos": {"assets": [aid]}}, dict(OPTS, layout="flat", batch={"mode": "one"}), str(dest), "x")
+    snap = wait_job(synced, job["id"])
+    assert snap["status"] == "done"
+    assert sum(1 for p in dest.rglob("*") if p.is_file()) == 1
+
+
+def test_space_check_ignores_files_already_there(synced, tmp_path, monkeypatch):
+    import astryx_engine.downloader as dl
+
+    dest = tmp_path / "o"
+    sel = {"photos": {"months": [synced.db.scalar("SELECT MAX(ym) FROM assets WHERE hidden=0 AND deleted=0")]}}
+    wait_job(synced, run_job(synced, sel, dest))
+    monkeypatch.setattr(dl, "disk_info", lambda p: {"ok": True, "free": 1000, "drive": "Z:"})
+    snap = wait_job(synced, run_job(synced, sel, dest))
+    assert snap["status"] == "done", snap.get("note")
+
+
+def test_select_all_while_searching_picks_only_the_matches(synced):
+    name = synced.db.scalar("SELECT filename FROM assets WHERE hidden=0 AND deleted=0 LIMIT 1")
+    term = name[:6]
+    shown = synced.index.timeline("library", "all", search=term)["count"]
+    assert 0 < len(synced.library_ids("library", "all", search=term)) == shown < synced.index.summary()["count"]

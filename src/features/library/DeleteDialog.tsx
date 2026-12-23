@@ -21,6 +21,7 @@ interface Check {
   notOnPc: number;
   changed: number;
   liveMissing: number;
+  editsMissing?: number;
   photos: number;
   driveFiles: number;
 }
@@ -71,6 +72,7 @@ export function DeleteDialog({ kind, onClose }: { kind: DeleteKind | null; onClo
     check.notOnPc ? `${items(check.notOnPc)} not on this PC yet` : "",
     check.changed ? `${items(check.changed)} whose copy on this PC is missing or doesn't match` : "",
     check.liveMissing ? `${items(check.liveMissing)} whose Live Photo video isn't on this PC` : "",
+    check.editsMissing ? `${items(check.editsMissing)} edited on your iPhone whose edited copy isn't on this PC (turn on Edited versions in Settings and download again)` : "",
     check.alreadyDeleted ? `${items(check.alreadyDeleted)} already in Recently Deleted` : "",
   ].filter(Boolean) : [];
   const title = freeUp ? "Free up iCloud space" : "Delete from iCloud";

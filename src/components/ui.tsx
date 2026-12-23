@@ -151,7 +151,7 @@ export function Dialog({ open, onClose, title, children, actions }: {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const t = window.setTimeout(() => ref.current?.querySelector<HTMLElement>("button, input")?.focus(), 30);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } };
     window.addEventListener("keydown", onKey);
     return () => {
       window.clearTimeout(t);

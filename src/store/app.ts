@@ -103,6 +103,7 @@ interface AppState {
 }
 
 let toastId = 1;
+let countsTimer = 0;
 
 function systemDark() {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true;
@@ -133,12 +134,14 @@ export const useApp = create<AppState>((set, get) => ({
   go: (page, param) => {
     const { route, history } = get();
     if (route.page === page && route.param === param) return;
-    set({ route: { page, param }, history: [...history.slice(-30), route] });
+    // Hidden locks again as soon as you leave it.
+    set({ route: { page, param }, history: [...history.slice(-30), route], ...(route.page === "hidden" ? { hiddenUnlocked: false } : {}) });
   },
   back: () => {
     const h = get().history;
-    if (!h.length) return set({ route: { page: "overview" } });
-    set({ route: h[h.length - 1], history: h.slice(0, -1) });
+    const lock = get().route.page === "hidden" ? { hiddenUnlocked: false } : {};
+    if (!h.length) return set({ route: { page: "overview" }, ...lock });
+    set({ route: h[h.length - 1], history: h.slice(0, -1), ...lock });
   },
 
   setSettings: async (patch) => {
@@ -291,7 +294,16 @@ export function connectEngine() {
       case "library.changed":
         st.setState({ libraryVersion: s.libraryVersion + 1 });
         void refreshStatus();
+        // Sidebar, Albums and Overview counts follow too (after a Refresh, delete or quick check).
+        window.clearTimeout(countsTimer);
+        countsTimer = window.setTimeout(() => { void s.refreshSummary(); void s.refreshAlbums(); }, 400);
         break;
+      case "job.stopped": {
+        const resume = { label: "Resume", run: () => void call("jobs.resume", { id: ev.data.id }) };
+        s.toast("A download stopped because of an unexpected problem. Resume to try again.", "bad", resume);
+        void notify("Astryx", `${ev.data.title ?? "Download"} stopped. Open Astryx and press Resume.`);
+        break;
+      }
       case "delete.done": {
         const d = ev.data;
         const n = (x: number) => `${x.toLocaleString("en-US")} ${x === 1 ? "item" : "items"}`;

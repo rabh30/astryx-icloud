@@ -31,7 +31,8 @@ KIND_SQL = {
     "photo": "kind='photo'",
     "video": "kind='video'",
     "live": "subtype='live'",
-    "favorite": "favorite=1",
+    "favorite": "(favorite=1 OR id IN (SELECT m.asset_id FROM album_assets m JOIN albums a "
+                "ON a.id=m.album_id WHERE a.kind='smart' AND a.name='Favorites'))",
     "screenshot": "(subtype='screenshot' OR id IN (SELECT m.asset_id FROM album_assets m JOIN albums a "
                   "ON a.id=m.album_id WHERE a.kind='smart' AND a.name='Screenshots'))",
     "noalbum": "id NOT IN (SELECT m.asset_id FROM album_assets m JOIN albums a ON a.id=m.album_id "
@@ -138,6 +139,12 @@ class LibraryIndex:
             return False
         if new:
             self._upsert(new, started)
+            # New favourites belong in Favorites straight away, not only after its next refresh.
+            fav = self.db.scalar("SELECT id FROM albums WHERE kind='smart' AND name='Favorites'")
+            if fav:
+                with self.db.tx() as c:
+                    c.executemany("INSERT OR IGNORE INTO album_assets(album_id, asset_id) VALUES(?,?)",
+                                  [(fav, a.id) for a in new if a.favorite])
             self._derive_smart(started)
         now_known = self.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0") or 0
         if now_known != total:
@@ -216,7 +223,11 @@ class LibraryIndex:
                                 asset.deleted = True
                             extra.append(asset)
                 except BackendError as err:
-                    log.warning("Skipping album %s: %s", album.name, err.message)
+                    log.warning("Skipping an album (%s)", err.code)
+                    if special:
+                        # Couldn't read Hidden or Recently Deleted this time: keep what we had, rather
+                        # than letting the sweep below drop those items.
+                        self.db.execute(f"UPDATE assets SET seen_at=? WHERE {special}=1", (started,))
                     continue
                 if extra:
                     self._upsert(extra, started)
@@ -253,8 +264,35 @@ class LibraryIndex:
         except Exception as err:  # noqa: BLE001
             log.exception("Library sync failed")
             self.state = {"running": False, "phase": "error", "done": 0, "total": 0,
-                          "error": {"code": "unexpected", "message": f"Indexing stopped: {err}"}}
+                          "error": {"code": "unexpected",
+                                    "message": "Astryx couldn't finish reading your library. Try Check again in a minute."}}
             self.bus.emit("library.sync", dict(self.state))
+
+    def check_on_pc(self) -> int:
+        """Forget saved files that are no longer on disk (deleted, moved, or on a drive that's gone),
+        so they show as not on this PC and are offered again. Returns how many were missing."""
+        from pathlib import Path
+
+        rows = self.db.query("SELECT rowid, path, size FROM ledger")
+        gone = []
+        mounted: dict[str, bool] = {}
+        for r in rows:
+            anchor = Path(r["path"]).anchor
+            if anchor not in mounted:
+                mounted[anchor] = bool(anchor) and Path(anchor).exists()
+            if not mounted[anchor]:
+                continue  # an external drive that isn't plugged in right now: not proof of anything
+            try:
+                if Path(r["path"]).stat().st_size != int(r["size"] or 0) and int(r["size"] or 0) > 0:
+                    gone.append(r["rowid"])
+            except OSError:
+                gone.append(r["rowid"])
+        if gone:
+            with self.db.tx() as c:
+                c.executemany("DELETE FROM ledger WHERE rowid=?", [(i,) for i in gone])
+            log.info("%d saved files are no longer on this PC", len(gone))
+            self.bus.emit("library.changed", {})
+        return len(gone)
 
     def _apply_marks(self, members: dict[str, set[str]]) -> None:
         """Make the Hidden and Recently Deleted marks match those two lists exactly (for each list
@@ -298,6 +336,8 @@ class LibraryIndex:
         r = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets WHERE {where}", params)
         album = self._album_for(scope)
         whole = max(self.db.get_kv("library.lastFull") or 0, 0)
+        if album is not None and album["kind"] == "smart" and album["name"] in DERIVED_SMART:
+            album = None  # Videos and Live Photos are worked out from the library itself
         if album is None:
             synced = self.db.get_kv("library.lastSync")
             busy = bool(self.state.get("running"))
@@ -310,6 +350,8 @@ class LibraryIndex:
     def refresh_scope(self, scope: str) -> dict[str, Any]:
         """Bring one category up to date. The library itself gets the quick check."""
         album = self._album_for(scope)
+        if album is not None and album["kind"] == "smart" and album["name"] in DERIVED_SMART:
+            album = None  # Videos and Live Photos: checking the library brings them up to date
         if album is None:
             self.start_sync("quick")
             return self.scope_info(scope)
@@ -338,11 +380,12 @@ class LibraryIndex:
                     asset.deleted = True
                 seen.append(asset)
                 if len(seen) >= 400:
-                    added += self._count_new(seen)
-                    self._upsert(seen, started)
+                    if album["kind"] != "shared":  # other people's photos never join your Library
+                        added += self._count_new(seen)
+                        self._upsert(seen, started)
                     seen.clear()
                     self.bus.emit_throttled("scope.sync", {"scope": scope, "running": True, "done": len(members)}, every=0.4)
-            if seen:
+            if seen and album["kind"] != "shared":
                 added += self._count_new(seen)
                 self._upsert(seen, started)
             ids = set(members)
@@ -435,7 +478,7 @@ class LibraryIndex:
         base = "FROM assets WHERE hidden=0 AND deleted=0"
         totals = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b, "
                              f"SUM(kind='photo') p, SUM(kind='video') v, SUM(subtype='live') l, "
-                             f"SUM(subtype='screenshot') s {base}")
+                             f"SUM({KIND_SQL['screenshot']}) s {base}")
         years: dict[int, dict[str, Any]] = {}
         for row in self.db.query(f"SELECT ym, COUNT(*) n, SUM(size+extra_size) b, SUM(kind='video') v, "
                                  f"MIN(id) sample {base} GROUP BY ym ORDER BY ym DESC"):
@@ -449,7 +492,7 @@ class LibraryIndex:
         for y, entry in years.items():
             covers = self.db.query(f"SELECT id {base} AND ym/100=? ORDER BY favorite DESC, created DESC LIMIT 4", (y,))
             entry["covers"] = [r["id"] for r in covers]
-        hidden = self.db.one("SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets WHERE hidden=1")
+        hidden = self.db.one("SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets WHERE hidden=1 AND deleted=0")
         deleted = self.db.one("SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets WHERE deleted=1")
         return {
             "count": totals["n"] or 0, "bytes": totals["b"] or 0,
@@ -476,7 +519,7 @@ class LibraryIndex:
             if not (album and album["kind"] == "smart" and album["name"] in SPECIAL_SCOPES):
                 where.append("hidden=0 AND deleted=0")
         elif scope == "hidden":
-            where.append("hidden=1")
+            where.append("hidden=1 AND deleted=0")  # deleted ones are in Recently Deleted only, as in Photos
         elif scope == "deleted":
             where.append("deleted=1")
         else:
@@ -520,8 +563,8 @@ class LibraryIndex:
         return {"offset": offset, "items": [asset_row(r) for r in rows]}
 
     def asset_ids(self, scope: str, kind: str = "all", year: int | None = None, ym: int | None = None,
-                  fresh: bool = False) -> list[str]:
-        where, params = self._scope_sql(scope, kind, year, ym, fresh=fresh)
+                  fresh: bool = False, search: str = "") -> list[str]:
+        where, params = self._scope_sql(scope, kind, year, ym, search=search, fresh=fresh)
         return [r[0] for r in self.db.query(f"SELECT id FROM assets WHERE {where}", params)]
 
     def status_all(self) -> dict[str, list[str]]:

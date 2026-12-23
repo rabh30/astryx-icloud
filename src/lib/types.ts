@@ -276,6 +276,7 @@ export type EngineEvent =
   | { name: "job.finished"; data: { id: string; status: string; failed?: number; title?: string } }
   | { name: "job.batchDone"; data: { id: string; batch: number; of: number } }
   | { name: "job.throttled"; data: { id: string; seconds: number } }
+  | { name: "job.stopped"; data: { id: string; title?: string } }
   | { name: "job.attention"; data: { id: string; reason: string } }
   | { name: "jobs.changed"; data: Record<string, never> }
   | { name: "assets.status"; data: { changes: Record<string, "done" | "failed"> } }

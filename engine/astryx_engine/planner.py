@@ -210,13 +210,15 @@ class Planner:
     def forget_drive(self) -> None:
         self._drive_cache.clear()
 
-    def drive_files(self, entries: list[dict[str, Any]]) -> list[tuple[str, str, int, str]]:
-        """Every file a Drive pick covers (folders walked): (ledger ref, path, size, top picked path)."""
-        out: list[tuple[str, str, int, str]] = []
+    def drive_files(self, entries: list[dict[str, Any]]) -> list[tuple[str, str, int, str, int]]:
+        """Every file a Drive pick covers (folders walked):
+        (ledger ref, path, size, top picked path, modified in iCloud)."""
+        out: list[tuple[str, str, int, str, int]] = []
         for raw in entries:
             for unit in self._drive_units([raw]):
                 for item in unit.items:
-                    out.append((item.ref, item.ref.split("|", 1)[1], int(item.size or 0), raw["path"]))
+                    out.append((item.ref, item.ref.split("|", 1)[1], int(item.size or 0), raw["path"],
+                                int(item.created or 0)))
         return out
 
     def drive_list(self, path: str, refresh: bool = False) -> list[DriveEntry]:

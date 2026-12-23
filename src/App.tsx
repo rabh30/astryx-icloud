@@ -56,7 +56,14 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && e.key === "ArrowLeft") back();
       if ((e.ctrlKey || e.metaKey) && e.key === ",") useApp.getState().go("settings");
-      if (e.key === "Escape" && !useApp.getState().reviewOpen && document.activeElement?.tagName !== "INPUT") useApp.getState().clearSel();
+      if (e.key === "Escape") {
+        // Esc closes whatever is on top first (viewer, dialog, sheet, menu). It only clears the
+        // selection when nothing else is open, and never while typing.
+        const tag = document.activeElement?.tagName;
+        const overlay = document.querySelector('.mv, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .sheet, [role="menu"]');
+        if (overlay || useApp.getState().reviewOpen || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        window.setTimeout(() => { if (!e.defaultPrevented) useApp.getState().clearSel(); }, 0);
+      }
     };
     const onMouse = (e: MouseEvent) => e.button === 3 && back();
     window.addEventListener("keydown", onKey);

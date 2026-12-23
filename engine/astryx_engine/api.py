@@ -47,6 +47,8 @@ class Engine:
         self.planner = Planner(self.db, self.index, getter)
         self.remover = Remover(self.db, self.planner, getter, self.bus)
         self.jobs = JobManager(self.db, self.settings, self.bus, self.index, self.planner, getter)
+        # Files deleted or moved on this PC since last time are no longer "on this PC".
+        threading.Thread(target=self.index.check_on_pc, name="check-on-pc", daemon=True).start()
         self.methods = {
             "app.hello": self.hello,
             "auth.restore": self.auth_restore,
@@ -58,6 +60,7 @@ class Engine:
             "library.cancelSync": self.library_cancel,
             "library.summary": lambda: self.index.summary(),
             "library.scopeInfo": lambda scope="library": self.index.scope_info(scope),
+            "library.checkOnPc": lambda: {"missing": self.index.check_on_pc()},
             "library.refreshScope": self.library_refresh_scope,
             "library.timeline": self.library_timeline,
             "library.assets": self.library_assets,
@@ -141,7 +144,17 @@ class Engine:
         self.bus.emit("settings.changed", out)
         return out
 
+    def _stop_reading(self) -> None:
+        """Stop anything still writing into the library before it's cleared."""
+        self.index.cancel_sync()
+        t = self.index._sync_thread
+        if t and t.is_alive():
+            t.join(timeout=30)
+        if self.remover.running:
+            raise BackendError("busy", "Wait until Astryx has finished moving items to Recently Deleted.")
+
     def reset_library(self) -> dict[str, Any]:
+        self._stop_reading()
         self.db.clear_library()
         self.media.clear()
         return {"ok": True}
@@ -181,6 +194,7 @@ class Engine:
         self._backend.sign_out()
         self.signed_in = False
         if forget:
+            self._stop_reading()
             self.db.clear_library()
             self.media.clear()
             self.db.set_kv("account", {})
@@ -219,9 +233,10 @@ class Engine:
         return self.index.assets(scope, kind, offset, min(int(limit), 2000), search=search, fresh=fresh, order=order)
 
     def library_ids(self, scope: str = "library", kind: str = "all", year: int | None = None,
-                    ym: int | None = None, fresh: bool = False) -> list[str]:
-        """Every asset id in a scope; the interface uses it to turn a month or year into single picks."""
-        return self.index.asset_ids(scope, kind, year, ym, fresh)
+                    ym: int | None = None, fresh: bool = False, search: str = "") -> list[str]:
+        """Every asset id in a scope, as filtered on screen; the interface uses it to turn a month,
+        a year or a filtered view into single picks."""
+        return self.index.asset_ids(scope, kind, year, ym, fresh, search)
 
     def thumbs_request(self, ids: list[str], drop: list[str] | None = None) -> dict[str, Any]:
         """Previews for tiles on screen now (front of the line); `drop` lists tiles scrolled away."""
