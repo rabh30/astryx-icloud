@@ -648,3 +648,25 @@ def test_viewer_plays_a_live_photos_motion(synced):
     if synced.db.scalar("SELECT subtype FROM assets WHERE id=?", (plain,)) != "live":
         with pytest.raises(BackendError):
             synced.media_open(plain + "#live")
+
+
+def test_quick_check_finds_recently_added_in_this_pyicloud(tmp_path, monkeypatch):
+    """pyicloud keeps recently_added on the library (a method), not on the Photos service."""
+    from types import SimpleNamespace
+
+    from astryx_engine.backends.icloud import ICloudBackend
+
+    class Library:
+        def recently_added(self):
+            return SimpleNamespace(photos=iter([]))
+
+    class Service:  # like pyicloud's PhotosService: no recently_added of its own
+        def _get_root_library(self):
+            return Library()
+
+    backend = ICloudBackend(tmp_path)
+    monkeypatch.setattr(ICloudBackend, "_photos", property(lambda self: Service()))
+    assert list(backend.iter_recent()) == []
+    monkeypatch.setattr(ICloudBackend, "_photos", property(lambda self: SimpleNamespace()))
+    with pytest.raises(NotImplementedError):  # then the quick check falls back to a full read
+        list(backend.iter_recent())

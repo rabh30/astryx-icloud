@@ -500,12 +500,21 @@ class ICloudBackend(Backend):
     def iter_recent(self) -> Iterator[Asset]:
         # Apple's "added date" index, newest first: a photo imported today from 2015 comes first here,
         # where in the main list (sorted by date taken) it would be buried years back.
+        # pyicloud has moved this over time: a property on the Photos service in older versions, a
+        # method on the library in newer ones. Without it the quick check reads everything instead.
         try:
-            album = self._photos.recently_added
+            photos = self._photos
+            source = getattr(photos, "recently_added", None)
+            if source is None:
+                getter = getattr(photos, "_get_root_library", None)
+                source = getattr(getter(), "recently_added", None) if getter else None
+            album = source() if callable(source) else source
         except BackendError:
             raise
         except Exception as err:  # noqa: BLE001
             raise self._translate(err) from err
+        if album is None:
+            raise NotImplementedError("no recently-added list")
         yield from self._iterate(album)
 
     def list_albums(self) -> list[Album]:
