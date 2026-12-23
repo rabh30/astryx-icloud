@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Astryx: Refresh button options</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&display=swap");
+  :root {
+    --bg: #272b34; --surface-3: #2c313b;
+    --text: #e6e9f0; --text-2: #b9c0ce; --text-3: #959eb0;
+    --accent: #9189ff; --accent-hover: #a29bff; --accent-ink: #15131f; --accent-soft: rgba(145, 137, 255, 0.12);
+    --hi: rgba(255, 255, 255, 0.055); --lo: rgba(0, 0, 0, 0.42);
+    --raised: -4px -4px 10px var(--hi), 5px 5px 12px var(--lo);
+    --raised-s: -3px -3px 7px var(--hi), 3px 3px 8px var(--lo);
+    --pressed: inset 3px 3px 7px var(--lo), inset -3px -3px 7px var(--hi);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: Nunito, "Segoe UI", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 40px 28px 64px; }
+  h1 { font-size: 26px; font-weight: 800; margin: 0 0 6px; }
+  .lead { color: var(--text-2); margin: 0 0 32px; font-size: 15px; max-width: 70ch; line-height: 1.5; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 26px; }
+  .card { border-radius: 22px; padding: 26px 28px 24px; box-shadow: var(--raised); }
+  .tag { display: flex; align-items: baseline; gap: 10px; margin-bottom: 20px; }
+  .tag b { font-size: 15px; font-weight: 800; color: var(--accent); }
+  .tag span { font-size: 13px; color: var(--text-3); }
+  .page-title { font-size: 40px; font-weight: 800; letter-spacing: -0.02em; margin: 0; line-height: 1.1; }
+  .sub { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 15px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--text-3); }
+  .faint { color: var(--text-3); }
+  .why { margin: 22px 0 0; font-size: 13.5px; color: var(--text-2); line-height: 1.5; }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  svg { width: 15px; height: 15px; flex: none; }
+  [data-busy="true"] svg { animation: spin 900ms linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { [data-busy="true"] svg { animation: none; } }
+
+  /* A: soft raised pill with a label */
+  .a { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px 0 11px; border: 0; border-radius: 999px;
+       background: var(--bg); box-shadow: var(--raised-s); color: var(--text); font-weight: 700; font-size: 13.5px; cursor: pointer;
+       transition: box-shadow 140ms ease, color 140ms ease; }
+  .a svg { color: var(--accent); }
+  .a:hover { color: var(--accent-hover); }
+  .a:active, .a[data-busy="true"] { box-shadow: var(--pressed); }
+
+  /* B: accent outline chip */
+  .b { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 13px 0 10px; border-radius: 999px;
+       border: 1.5px solid color-mix(in srgb, var(--accent) 60%, transparent); background: var(--accent-soft);
+       color: var(--accent); font-weight: 800; font-size: 13.5px; cursor: pointer; transition: background 140ms ease, border-color 140ms ease; }
+  .b:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); }
+  .b:active { transform: translateY(1px); }
+
+  /* C: raised round icon button */
+  .c-wrap { position: relative; display: inline-flex; }
+  .c { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--bg);
+       box-shadow: var(--raised-s); color: var(--accent); cursor: pointer; transition: box-shadow 140ms ease, color 140ms ease; }
+  .c svg { width: 16px; height: 16px; }
+  .c:hover { color: var(--accent-hover); }
+  .c:active, .c[data-busy="true"] { box-shadow: var(--pressed); }
+  .tip { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); white-space: nowrap;
+         background: #1d2027; color: var(--text); font-size: 12.5px; font-weight: 700; padding: 5px 9px; border-radius: 8px;
+         opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+  .c-wrap:hover .tip, .c:focus-visible + .tip { opacity: 1; }
+
+  /* D: the time itself is the button */
+  .d { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px 0 11px; border: 0; border-radius: 999px;
+       background: var(--bg); box-shadow: var(--raised-s); color: var(--text-2); font-size: 14px; font-weight: 600; cursor: pointer;
+       transition: box-shadow 140ms ease, color 140ms ease; }
+  .d svg { color: var(--accent); }
+  .d .now { display: none; color: var(--accent); font-weight: 800; }
+  .d:hover:not([data-busy="true"]) .when { display: none; }
+  .d:hover:not([data-busy="true"]) .now { display: inline; }
+  .d:active, .d[data-busy="true"] { box-shadow: var(--pressed); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Refresh button: 4 options</h1>
+  <p class="lead">Each one is shown under a category name, in the Soft dark theme you're using. Hover over them, and click one to see it refresh. In the app, each would follow your chosen theme.</p>
+
+  <div class="grid">
+    <section class="card">
+      <div class="tag"><b>A</b><span>Raised pill with a label</span></div>
+      <h2 class="page-title">Screenshots</h2>
+      <div class="sub">5,824 items, 4.1 GB <i class="dot"></i>
+        <button class="a js" data-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></svg><span class="lbl">Refresh</span></button>
+        <span class="faint when-text">Refreshed just now</span>
+      </div>
+      <p class="why">A clear button that says what it does, raised like the app's other buttons. It sinks in while it refreshes.</p>
+    </section>
+
+    <section class="card">
+      <div class="tag"><b>B</b><span>Accent outline chip</span></div>
+      <h2 class="page-title">Screenshots</h2>
+      <div class="sub">5,824 items, 4.1 GB <i class="dot"></i>
+        <button class="b js" data-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></svg><span class="lbl">Refresh</span></button>
+        <span class="faint when-text">Refreshed just now</span>
+      </div>
+      <p class="why">Accent color and an outline, so it stands out most of the four. Same style as the "Not on this PC" chip.</p>
+    </section>
+
+    <section class="card">
+      <div class="tag"><b>C</b><span>Raised round icon</span></div>
+      <h2 class="page-title">Screenshots</h2>
+      <div class="sub">5,824 items, 4.1 GB <i class="dot"></i>
+        <span class="c-wrap"><button class="c js" aria-label="Refresh Screenshots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></svg></button><span class="tip">Refresh from iCloud</span></span>
+        <span class="faint when-text">Refreshed just now</span>
+      </div>
+      <p class="why">The smallest option: a round button with a shadow and an accent icon, so it reads as pressable. Hover to see what it does.</p>
+    </section>
+
+    <section class="card">
+      <div class="tag"><b>D</b><span>The time is the button</span></div>
+      <h2 class="page-title">Screenshots</h2>
+      <div class="sub">5,824 items, 4.1 GB <i class="dot"></i>
+        <button class="d js-d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></svg><span class="when">Refreshed just now</span><span class="now">Refresh now</span></button>
+      </div>
+      <p class="why">One raised pill holds both. It shows when it was last refreshed, and changes to "Refresh now" on hover.</p>
+    </section>
+  </div>
+</main>
+<script>
+  const run = (btn, onStart, onEnd) => {
+    if (btn.dataset.busy === "true") return;
+    btn.dataset.busy = "true"; onStart();
+    setTimeout(() => { btn.dataset.busy = "false"; onEnd(); }, 2200);
+  };
+  document.querySelectorAll(".js").forEach((btn) => {
+    const sub = btn.closest(".sub"), when = sub.querySelector(".when-text"), lbl = btn.querySelector(".lbl");
+    btn.addEventListener("click", () => run(btn,
+      () => { when.textContent = "Refreshing from iCloud…"; if (lbl) lbl.textContent = "Refreshing"; },
+      () => { when.textContent = "Refreshed just now"; if (lbl) lbl.textContent = "Refresh"; }));
+  });
+  document.querySelectorAll(".js-d").forEach((btn) => {
+    const when = btn.querySelector(".when");
+    btn.addEventListener("click", () => run(btn,
+      () => { when.textContent = "Refreshing from iCloud…"; },
+      () => { when.textContent = "Refreshed just now"; }));
+  });
+</script>
+</body>
+</html>

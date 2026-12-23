@@ -351,13 +351,26 @@
 .scope-synced { margin-left: 10px; }
 .scope-synced::before { content: ""; display: inline-block; width: 3px; height: 3px; margin-right: 4px; border-radius: 50%; background: currentColor; }
 .scope-synced { display: inline-flex; align-items: center; gap: 6px; }
-.scope-refresh {
-  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
-  background: transparent; color: var(--text-2); cursor: pointer;
+.scope-refresh-wrap { position: relative; display: inline-flex; margin-right: 2px; }
+.scope-refresh.icon-btn {
+  width: 32px; height: 32px; border-radius: 50%; padding: 0; cursor: pointer;
+  background: var(--surface-2); border-color: var(--line); color: var(--accent);
 }
-.scope-refresh svg { width: 14px; height: 14px; }
-.scope-refresh:hover:not(:disabled) { background: var(--surface-2, rgba(127,127,127,.15)); color: var(--accent); }
-.scope-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.scope-refresh:disabled { cursor: default; }
+.scope-refresh svg { width: 15px; height: 15px; }
+.scope-refresh:hover { color: var(--accent-hover); background: var(--surface-3); }
+.scope-refresh:active { transform: scale(0.94); }
+.scope-refresh[data-busy="true"] { cursor: progress; }
+[data-theme="neu"] .scope-refresh.icon-btn { background: var(--bg); box-shadow: 4px 4px 8px var(--neu-dark), -4px -4px 8px var(--neu-light); }
+[data-theme="neu"] .scope-refresh[data-busy="true"],
+[data-theme="neu"] .scope-refresh.icon-btn:active { box-shadow: inset 3px 3px 7px var(--neu-dark), inset -3px -3px 7px var(--neu-light); }
+.scope-tip {
+  position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); z-index: 5;
+  white-space: nowrap; padding: 5px 9px; border-radius: 8px; font-size: 12.5px; font-weight: 700;
+  background: var(--tooltip-bg, #1d2027); color: var(--tooltip-ink, #f2f3f7);
+  opacity: 0; pointer-events: none; transition: opacity 120ms ease;
+}
+.scope-refresh-wrap:hover .scope-tip, .scope-refresh:focus-visible + .scope-tip { opacity: 1; }
 .scope-refresh[data-busy="true"] svg { animation: spin 900ms linear infinite; }
-@media (prefers-reduced-motion: reduce) { .scope-refresh[data-busy="true"] svg { animation: none; } }
+.scope-refresh[data-busy="true"] { animation: refresh-glow 1.4s ease-in-out infinite; }
+@keyframes refresh-glow { 50% { color: var(--accent-hover); outline: 2px solid var(--accent-soft); outline-offset: 2px; } }
+@media (prefers-reduced-motion: reduce) { .scope-refresh[data-busy="true"] svg, .scope-refresh[data-busy="true"] { animation: none; } }

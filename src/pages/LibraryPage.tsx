@@ -72,6 +72,7 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
   useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 30_000); return () => window.clearInterval(t); }, []);
   const refreshing = !!info?.running || (scope === "library" && libRunning);
   const refresh = async () => {
+    if (refreshing) return;
     setInfo((i) => ({ syncedAt: i?.syncedAt ?? null, running: true }));
     try {
       setInfo(await call<{ syncedAt: number | null; running: boolean }>("library.refreshScope", { scope }));
@@ -130,11 +131,13 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
             {totals ? `${num(totals.count)} items, ${bytes(totals.bytes)}` : "Counting…"}
             {info && (
               <span className="faint scope-synced">
-                <button className="scope-refresh" onClick={refresh} disabled={refreshing} data-busy={refreshing}
-                  aria-label={`Refresh ${title}`}
-                  title={scope === "library" ? "Look for new photos and videos in iCloud" : `Read ${title} again from iCloud`}>
-                  <RefreshCw aria-hidden />
-                </button>
+                <span className="scope-refresh-wrap">
+                  <button className="icon-btn scope-refresh" onClick={refresh} aria-disabled={refreshing} data-busy={refreshing}
+                    aria-label={refreshing ? `Refreshing ${title}` : `Refresh ${title}`}>
+                    <RefreshCw aria-hidden />
+                  </button>
+                  <span className="scope-tip" role="tooltip">{refreshing ? "Refreshing…" : "Refresh from iCloud"}</span>
+                </span>
                 {refreshing ? "Refreshing from iCloud…" : `Refreshed ${relative(info.syncedAt)}`}
               </span>
             )}
