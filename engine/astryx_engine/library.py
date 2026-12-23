@@ -137,7 +137,7 @@ class LibraryIndex:
         except NotImplementedError:
             return False
         if new:
-            self._upsert(new, started, visible=True)
+            self._upsert(new, started)
             self._derive_smart(started)
         now_known = self.db.scalar("SELECT COUNT(*) FROM assets WHERE hidden=0 AND deleted=0") or 0
         if now_known != total:
@@ -166,6 +166,7 @@ class LibraryIndex:
             backend = self.backend
             if self.state.get("mode") == "quick":
                 if self._quick(backend, started):
+                    self._repair_marks_once()
                     return
                 self.state["mode"] = "full"
             total = backend.count_library()
@@ -177,12 +178,12 @@ class LibraryIndex:
                     raise InterruptedError
                 buf.append(asset)
                 if len(buf) >= 400:
-                    self._upsert(buf, started, visible=True)
+                    self._upsert(buf, started)
                     done += len(buf)
                     buf.clear()
                     self._progress("library", done, max(total, done))
             if buf:
-                self._upsert(buf, started, visible=True)
+                self._upsert(buf, started)
                 done += len(buf)
             self._progress("library", done, max(total, done), force=True)
 
@@ -195,6 +196,7 @@ class LibraryIndex:
                         "ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind, "
                         "parent_id=excluded.parent_id, count=excluded.count, sort=excluded.sort, seen_at=excluded.seen_at",
                         (album.id, album.name, album.kind, album.parent_id, album.count, sort, started))
+            special_members: dict[str, set[str]] = {}
             for n, album in enumerate(albums):
                 if self._cancel.is_set():
                     raise InterruptedError
@@ -218,12 +220,15 @@ class LibraryIndex:
                     continue
                 if extra:
                     self._upsert(extra, started)
+                if special:
+                    special_members[special] = set(members)
                 with self.db.tx() as c:
                     c.execute("DELETE FROM album_assets WHERE album_id=?", (album.id,))
                     c.executemany("INSERT OR IGNORE INTO album_assets(album_id, asset_id) VALUES(?,?)",
                                   [(album.id, m) for m in members])
                     cover = members[0] if members else None
                     c.execute("UPDATE albums SET count=?, cover_id=? WHERE id=?", (len(members), cover, album.id))
+            self._apply_marks(special_members)
             self._derive_smart(started)
 
             with self.db.tx() as c:
@@ -235,6 +240,7 @@ class LibraryIndex:
             self.db.set_kv("library.lastFull", time.time())
             self.state = {"running": False, "phase": "done", "done": done, "total": done, "error": None,
                           "mode": "full"}
+            self.db.set_kv("library.marksFixed", 1)
             self.bus.emit("library.sync", dict(self.state))
             self.bus.emit("library.changed", {})
         except InterruptedError:
@@ -249,6 +255,31 @@ class LibraryIndex:
             self.state = {"running": False, "phase": "error", "done": 0, "total": 0,
                           "error": {"code": "unexpected", "message": f"Indexing stopped: {err}"}}
             self.bus.emit("library.sync", dict(self.state))
+
+    def _apply_marks(self, members: dict[str, set[str]]) -> None:
+        """Make the Hidden and Recently Deleted marks match those two lists exactly (for each list
+        that was read): restored and unhidden items lose the mark, and nothing else has it."""
+        with self.db.tx() as c:
+            for flag in ("hidden", "deleted"):
+                if flag not in members:
+                    continue
+                ids = members[flag]
+                marked = {r[0] for r in c.execute(f"SELECT id FROM assets WHERE {flag}=1").fetchall()}
+                c.executemany(f"UPDATE assets SET {flag}=0 WHERE id=?", [(i,) for i in marked - ids])
+                c.executemany(f"UPDATE assets SET {flag}=1 WHERE id=?", [(i,) for i in ids - marked])
+
+    def _repair_marks_once(self) -> None:
+        """1.10.1 to 1.11.0 cleared Hidden marks wrongly. Read Hidden and Recently Deleted again, once."""
+        if self.db.get_kv("library.marksFixed"):
+            return
+        for scope in ("hidden", "deleted"):
+            album = self._album_for(scope)
+            if album is None:
+                continue
+            with self._album_lock:
+                self._album_busy.add(album["id"])
+            self._refresh_album(scope, dict(album))
+        self.db.set_kv("library.marksFixed", 1)
 
     # ---- one category at a time -------------------------------------------
     def _album_for(self, scope: str) -> Any:
@@ -308,12 +339,12 @@ class LibraryIndex:
                 seen.append(asset)
                 if len(seen) >= 400:
                     added += self._count_new(seen)
-                    self._upsert(seen, started, visible=not special)
+                    self._upsert(seen, started)
                     seen.clear()
                     self.bus.emit_throttled("scope.sync", {"scope": scope, "running": True, "done": len(members)}, every=0.4)
             if seen:
                 added += self._count_new(seen)
-                self._upsert(seen, started, visible=not special)
+                self._upsert(seen, started)
             ids = set(members)
             with self.db.tx() as c:
                 if special == "hidden":
@@ -370,10 +401,9 @@ class LibraryIndex:
                 c.execute("UPDATE albums SET count=?, cover_id=? WHERE id=?",
                           (count, cover[0] if cover else None, row["id"]))
 
-    def _upsert(self, assets: list[Asset], seen: float, visible: bool = False) -> None:
-        """visible=True: these came from the main library or an ordinary album, which never hold
-        hidden or deleted items, so any old Hidden/Recently Deleted mark is cleared (restored or
-        unhidden on another device). Otherwise the marks only ever get added here."""
+    def _upsert(self, assets: list[Asset], seen: float) -> None:
+        """Hidden and Recently Deleted marks are only ever added here. Only reading those two lists
+        themselves clears them (iCloud's other lists can include hidden items)."""
         now = time.time()
         rows = []
         for a in assets:
@@ -381,8 +411,7 @@ class LibraryIndex:
             rows.append((a.id, a.master_id, a.filename, a.kind, a.subtype, a.size, extra, a.created, a.added,
                          ym_of(a.created), a.width, a.height, a.duration, int(a.favorite), int(a.hidden),
                          int(a.deleted), resources_json(a), a.thumb_url, now, seen))
-        flags = ("hidden=0, deleted=0," if visible else
-                 "hidden=MAX(assets.hidden, excluded.hidden), deleted=MAX(assets.deleted, excluded.deleted),")
+        flags = "hidden=MAX(assets.hidden, excluded.hidden), deleted=MAX(assets.deleted, excluded.deleted),"
         with self.db.tx() as c:
             c.executemany(
                 "INSERT INTO assets(id,master_id,filename,kind,subtype,size,extra_size,created,added,ym,width,height,"

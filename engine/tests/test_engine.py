@@ -748,3 +748,57 @@ def test_library_filters_combine(synced):
     assert loose == n("all") - in_album and loose > 0
     assert n("all") == n("nonsense")  # unknown filters are ignored
     assert len(idx.asset_ids("library", "video,favorite")) == n("video,favorite")
+
+
+def _leak_hidden(engine, monkeypatch):
+    """Make the demo behave like iCloud: hidden items also turn up in the main and recent lists."""
+    import dataclasses
+
+    backend = engine._backend
+    hidden = [a for a in backend._assets if a.hidden][:5]
+    assert hidden
+    plain = [dataclasses.replace(a, hidden=False) for a in hidden]  # listed without the flag
+    real_lib, real_recent = backend.iter_library, backend.iter_recent
+
+    def lib():
+        yield from real_lib()
+        yield from plain
+
+    def recent():
+        yield from plain
+        yield from real_recent()
+
+    monkeypatch.setattr(backend, "iter_library", lib)
+    monkeypatch.setattr(backend, "iter_recent", recent)
+    return [a.id for a in hidden]
+
+
+def _shown_outside_hidden(engine, ids):
+    q = ",".join("?" * len(ids))
+    return engine.db.scalar(f"SELECT COUNT(*) FROM assets WHERE id IN ({q}) AND hidden=0", ids)
+
+
+def test_hidden_items_stay_only_in_hidden(synced, monkeypatch):
+    ids = _leak_hidden(synced, monkeypatch)
+    _sync(synced, "full")
+    assert _shown_outside_hidden(synced, ids) == 0
+    synced.library_sync("quick")
+    wait_for(lambda: not synced.index.state["running"], 60)
+    assert _shown_outside_hidden(synced, ids) == 0
+    album = synced.db.scalar("SELECT id FROM albums WHERE kind='user' ORDER BY sort LIMIT 1")
+    _refresh(synced, f"album:{album}")
+    assert _shown_outside_hidden(synced, ids) == 0
+    library = set(synced.index.asset_ids("library", "all"))
+    assert not library & set(ids)
+    assert set(ids) <= set(synced.index.asset_ids("hidden", "all"))
+
+
+def test_hidden_marks_lost_in_older_versions_are_repaired_once(synced):
+    ids = [r["id"] for r in synced.db.query("SELECT id FROM assets WHERE hidden=1 LIMIT 4")]
+    with synced.db.tx() as c:  # what 1.10.1 to 1.11.0 could leave behind
+        c.executemany("UPDATE assets SET hidden=0 WHERE id=?", [(i,) for i in ids])
+    synced.db.set_kv("library.marksFixed", None)
+    synced.library_sync("quick")
+    wait_for(lambda: not synced.index.state["running"], 60)
+    wait_for(lambda: synced.db.get_kv("library.marksFixed"), 60)
+    assert _shown_outside_hidden(synced, ids) == 0
