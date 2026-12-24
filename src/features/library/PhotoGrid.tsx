@@ -35,7 +35,7 @@ export interface GridHandle {
 }
 
 export function PhotoGrid({ scope, kind, search, fresh = false, sort = "date", tile, onVisibleYm, handleRef, emptyText }: {
-  scope: Scope; kind: string; search: string; fresh?: boolean; sort?: "date" | "size"; tile: number;
+  scope: Scope; kind: string; search: string; fresh?: boolean; sort?: "date" | "size" | "size-asc"; tile: number;
   onVisibleYm?: (ym: number | null) => void;
   handleRef?: React.MutableRefObject<GridHandle | null>;
   emptyText?: string;
@@ -71,7 +71,7 @@ export function PhotoGrid({ scope, kind, search, fresh = false, sort = "date", t
 
   // Timeline (section list) for this view.
   const key = `${scope}|${kind}|${search}|${fresh}|${sort}`;
-  const bySize = sort === "size";
+  const bySize = sort !== "date";
   const keyRef = useRef(key);
   useEffect(() => {
     let live = true;
@@ -414,7 +414,7 @@ export function PhotoGrid({ scope, kind, search, fresh = false, sort = "date", t
           if (row.kind === "header") {
             return (
               <div key={v.key} className="month-head" style={{ transform: `translateY(${v.start}px)`, height: row.h }}>
-                <MonthHeader section={row.section} scope={scope} kind={kind} search={search} fresh={fresh} itemAt={itemAt} start={row.start} />
+                <MonthHeader section={row.section} scope={scope} kind={kind} search={search} fresh={fresh} itemAt={itemAt} start={row.start} sort={sort} />
               </div>
             );
           }
@@ -426,7 +426,7 @@ export function PhotoGrid({ scope, kind, search, fresh = false, sort = "date", t
             if (item && bandIds.has(item.id)) picked = bandMode === "on" ? true : bandMode === "off" ? false : !picked;
             cells.push(
               <Tile key={item?.id ?? `p${index}`} item={item} index={index} size={size}
-                picked={picked} onPick={onTile} />,
+                picked={picked} onPick={onTile} showSize={bySize} />,
             );
           }
           return (
@@ -460,9 +460,9 @@ interface Drag {
   hits: { index: number; item: AssetItem }[];
 }
 
-function MonthHeader({ section, scope, kind, search, fresh, itemAt, start }: {
+function MonthHeader({ section, scope, kind, search, fresh, itemAt, start, sort }: {
   section: Section; scope: Scope; kind: string; search: string; fresh: boolean; start: number;
-  itemAt: (i: number) => AssetItem | undefined;
+  itemAt: (i: number) => AssetItem | undefined; sort?: string;
 }) {
   const sel = useApp((s) => s.sel);
   const [busy, setBusy] = useState(false);
@@ -480,7 +480,7 @@ function MonthHeader({ section, scope, kind, search, fresh, itemAt, start }: {
   return (
     <>
       <div>
-        <h2 className="month-title">{section.ym ? ymLabel(section.ym) : "Largest first"}</h2>
+        <h2 className="month-title">{section.ym ? ymLabel(section.ym) : sort === "size-asc" ? "Smallest first" : "Largest first"}</h2>
         <div className="month-meta faint num">
           {plural(section.count, "item")}, {bytes(section.bytes)}
           {section.onPc > 0 && (
@@ -507,8 +507,8 @@ function MonthHeader({ section, scope, kind, search, fresh, itemAt, start }: {
 
 const SUB_ICON: Record<string, typeof Aperture> = { live: Aperture, panorama: PanelsTopLeft, screenshot: Smartphone };
 
-const Tile = memo(function Tile({ item, index, size, picked, onPick }: {
-  item?: AssetItem; index: number; size: number; picked: boolean;
+const Tile = memo(function Tile({ item, index, size, picked, onPick, showSize }: {
+  item?: AssetItem; index: number; size: number; picked: boolean; showSize?: boolean;
   onPick: (index: number, item: AssetItem, shift: boolean) => void;
 }) {
   const [src, setSrc] = useState<string | null>(null);
@@ -543,6 +543,7 @@ const Tile = memo(function Tile({ item, index, size, picked, onPick }: {
       </span>
       <span className="tile-shade" />
       <span className="tile-check"><Check3 on={picked} /></span>
+      {showSize && <span className="tile-size num" aria-hidden>{bytes(item.size)}</span>}
       {status.state && <StatusBadge state={status.state} progress={status.progress} />}
       <span className="tile-badges">
         {item.fav && <Heart className="fav" aria-hidden />}

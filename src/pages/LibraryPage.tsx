@@ -1,5 +1,5 @@
 /** Library, album, Hidden and Recently Deleted: one grid with different scopes. */
-import { Aperture, ArrowDownWideNarrow, CalendarDays, CloudDownload, Fingerprint, FolderMinus, Heart, Image, Images, Lock, RefreshCw, Search, Smartphone, Video, ZoomIn, ZoomOut } from "lucide-react";
+import { Aperture, ArrowDownWideNarrow, ArrowUpNarrowWide, CalendarDays, CloudDownload, Fingerprint, FolderMinus, Heart, Image, Images, Lock, RefreshCw, Search, Smartphone, Video, ZoomIn, ZoomOut } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Segmented } from "../components/ui";
@@ -12,6 +12,8 @@ import type { Section } from "../lib/types";
 import { useApp } from "../store/app";
 
 const SIZES = [96, 136, 184, 248];
+const TILE_MIN = 72;
+const TILE_MAX = 280;
 const FILTERS = [
   { value: "all", label: "All", icon: <Images aria-hidden /> },
   { value: "photo", label: "Photos", icon: <Image aria-hidden /> },
@@ -23,7 +25,7 @@ const FILTERS = [
 ];
 
 /** What each page was showing, so coming back to it shows the same thing (for as long as Astryx is open). */
-const VIEWS = new Map<string, { picks: string[]; fresh: boolean; query: string; sort: "date" | "size" }>();
+const VIEWS = new Map<string, { picks: string[]; fresh: boolean; query: string; sort: "date" | "size" | "size-asc" }>();
 
 export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpYear?: number; onlyNew?: boolean }) {
   const albums = useApp((s) => s.albums);
@@ -44,14 +46,19 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
   const [fresh, setFresh] = useState(saved?.fresh ?? !!onlyNew);
   const [search, setSearch] = useState(saved?.query.trim() ?? "");
   const [query, setQuery] = useState(saved?.query ?? "");
-  const [sort, setSort] = useState<"date" | "size">(saved?.sort ?? "date");
-  const [zoom, setZoom] = useState(() => Number(localStorage.getItem("astryx.zoom") ?? 1));
+  const [sort, setSort] = useState<"date" | "size" | "size-asc">(saved?.sort ?? "date");
+  // Tile size in pixels, from a slider. (Older versions saved a step 0-3; turn that into pixels.)
+  const [tile, setTile] = useState(() => {
+    const px = Number(localStorage.getItem("astryx.tile"));
+    if (px >= TILE_MIN && px <= TILE_MAX) return px;
+    return SIZES[Number(localStorage.getItem("astryx.zoom") ?? 1)] ?? 136;
+  });
   const [visibleYm, setVisibleYm] = useState<number | null>(null);
   const [totals, setTotals] = useState<{ count: number; bytes: number; sections: Section[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const grid = useRef<GridHandle | null>(null);
 
-  useEffect(() => localStorage.setItem("astryx.zoom", String(zoom)), [zoom]);
+  useEffect(() => localStorage.setItem("astryx.tile", String(tile)), [tile]);
   useEffect(() => {
     const t = window.setTimeout(() => setSearch(query.trim()), 220);
     return () => window.clearTimeout(t);
@@ -205,20 +212,33 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
           <span className="sr-only">Search by file name</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search file names" />
         </label>
-        <Segmented label="Sort by" value={sort} onChange={(v) => setSort(v as "date" | "size")}
+        <Segmented label="Sort by" value={sort === "date" ? "date" : "size"} onChange={(v) => setSort(v === "date" ? "date" : (VIEWS.get(`${scope}:size`)?.sort ?? "size"))}
           options={[
             { value: "date", label: <span className="sort-opt" title="Sort by date, newest at the bottom"><CalendarDays aria-hidden size={15} />Date</span> },
             { value: "size", label: <span className="sort-opt" title="Sort by size, largest first"><ArrowDownWideNarrow aria-hidden size={15} />Size</span> },
           ]}
         />
-        <Segmented
-          label="Thumbnail size" value={String(zoom)} onChange={(v) => setZoom(Number(v))}
-          options={SIZES.map((_, i) => ({ value: String(i), label: i === 0 ? <ZoomOut aria-label="Smallest" size={15} /> : i === SIZES.length - 1 ? <ZoomIn aria-label="Largest" size={15} /> : <span aria-label={`Size ${i + 1}`} className="dot-size" style={{ width: 5 + i * 3, height: 5 + i * 3 }} /> }))}
-        />
+        {sort !== "date" && (
+          <button className="btn btn-sm btn-quiet size-dir" onClick={() => {
+            const next = sort === "size" ? "size-asc" : "size";
+            VIEWS.set(`${scope}:size`, { picks: [], fresh: false, query: "", sort: next });
+            setSort(next);
+          }} title={sort === "size" ? "Showing largest first. Click for smallest first." : "Showing smallest first. Click for largest first."}>
+            {sort === "size" ? <ArrowDownWideNarrow aria-hidden size={15} /> : <ArrowUpNarrowWide aria-hidden size={15} />}
+            {sort === "size" ? "Largest first" : "Smallest first"}
+          </button>
+        )}
+        <label className="seg zoom-slider" title="Thumbnail size">
+          <ZoomOut aria-hidden size={15} />
+          <input type="range" min={TILE_MIN} max={TILE_MAX} step={4} value={tile} aria-label="Thumbnail size"
+            onChange={(e) => setTile(Number(e.target.value))}
+            style={{ ["--fill" as string]: `${((tile - TILE_MIN) / (TILE_MAX - TILE_MIN)) * 100}%` }} />
+          <ZoomIn aria-hidden size={15} />
+        </label>
       </div>
 
       <div className="grid-wrap">
-        <PhotoGrid scope={scope} kind={kind} search={search} fresh={fresh} sort={sort} tile={SIZES[zoom] ?? 136} onVisibleYm={setVisibleYm} handleRef={grid} />
+        <PhotoGrid scope={scope} kind={kind} search={search} fresh={fresh} sort={sort} tile={tile} onVisibleYm={setVisibleYm} handleRef={grid} />
         {years.length > 1 && sort === "date" && (
           <nav className="scrubber" aria-label="Jump to year">
             {years.map(([y, ym]) => (

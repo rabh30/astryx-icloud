@@ -551,7 +551,7 @@ class LibraryIndex:
         """Months with photos. order "asc" is oldest first, as the grid shows them (newest at the bottom).
         sort "size" gives one section, biggest first, instead of months."""
         where, params = self._scope_sql(scope, kind, search=search, fresh=fresh)
-        if sort == "size":
+        if sort in ("size", "size-asc"):
             r = self.db.one(f"SELECT COUNT(*) n, SUM(size+extra_size) b, SUM({ON_PC}) d FROM assets WHERE {where}", params)
             sections = [{"ym": 0, "count": r["n"], "bytes": r["b"] or 0, "onPc": r["d"] or 0}] if r and r["n"] else []
             return {"sections": sections, "count": r["n"] if r else 0, "bytes": (r["b"] or 0) if r else 0}
@@ -566,8 +566,8 @@ class LibraryIndex:
                year: int | None = None, ym: int | None = None, search: str = "",
                fresh: bool = False, order: str = "desc", sort: str = "date") -> dict[str, Any]:
         where, params = self._scope_sql(scope, kind, year, ym, search, fresh)
-        if sort == "size":
-            sort = "(size+extra_size) DESC, id"
+        if sort in ("size", "size-asc"):
+            sort = "(size+extra_size) ASC, id" if sort == "size-asc" else "(size+extra_size) DESC, id"
         else:
             sort = "created ASC, id ASC" if order == "asc" else "created DESC, id"
         rows = self.db.query(
