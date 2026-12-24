@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 # Smart albums whose membership we can work out from the asset itself.
 DERIVED_SMART = {"Videos", "Live"}
 SPECIAL_SCOPES = {"Hidden": "hidden", "Recently Deleted": "deleted"}
+# What shows outside Hidden and Recently Deleted. "twin": another copy of something in Hidden.
+VISIBLE = "hidden=0 AND twin=0 AND deleted=0 AND shared=0"
 # The Library's filters. Screenshots also go by Apple's Screenshots album, since the main list
 # doesn't say which items are screenshots.
 KIND_SQL = {
@@ -79,6 +81,10 @@ class LibraryIndex:
         self.state: dict[str, Any] = {"running": False, "phase": "idle", "done": 0, "total": 0, "error": None}
         self._album_busy: set[str] = set()
         self._album_lock = threading.Lock()
+        try:
+            self.mark_twins()
+        except Exception as err:  # noqa: BLE001
+            log.warning("Couldn't check for copies of hidden items (%s)", type(err).__name__)
 
     @property
     def backend(self) -> Backend:
@@ -433,16 +439,39 @@ class LibraryIndex:
                 n += 1
         return n
 
+    def mark_twins(self) -> int:
+        """Keep every copy of a hidden item out of view, not only the one in Hidden.
+
+        iCloud can hold the same photo more than once (a duplicate, or an import of the same
+        file): each copy has its own record, and hiding one leaves the others in the library.
+        A copy is the same original (same master record), or the same file name, size and date."""
+        hidden = self.db.query("SELECT master_id, filename, size, created FROM assets WHERE hidden=1")
+        masters = {r["master_id"] for r in hidden if r["master_id"]}
+        keys = {(str(r["filename"] or "").lower(), r["size"], r["created"]) for r in hidden if r["size"]}
+        twins: list[str] = []
+        if hidden:
+            for r in self.db.query("SELECT id, master_id, filename, size, created FROM assets WHERE hidden=0"):
+                if (r["master_id"] and r["master_id"] in masters) or \
+                        (r["size"] and (str(r["filename"] or "").lower(), r["size"], r["created"]) in keys):
+                    twins.append(r["id"])
+        with self.db.tx() as c:
+            c.execute("UPDATE assets SET twin=0 WHERE twin=1")
+            c.executemany("UPDATE assets SET twin=1 WHERE id=?", [(i,) for i in twins])
+        if twins:
+            log.info("%d copies of hidden items kept out of view", len(twins))
+        return len(twins)
+
     def _derive_smart(self, started: float) -> None:
+        self.mark_twins()
         rows = self.db.query("SELECT id, name FROM albums WHERE kind='smart' AND name IN ('Videos','Live')")
         with self.db.tx() as c:
             for row in rows:
                 cond = "kind='video'" if row["name"] == "Videos" else "subtype='live'"
                 c.execute("DELETE FROM album_assets WHERE album_id=?", (row["id"],))
                 c.execute(f"INSERT INTO album_assets(album_id, asset_id) SELECT ?, id FROM assets "
-                          f"WHERE {cond} AND hidden=0 AND deleted=0 AND shared=0", (row["id"],))
+                          f"WHERE {cond} AND {VISIBLE}", (row["id"],))
                 count = c.execute("SELECT COUNT(*) FROM album_assets WHERE album_id=?", (row["id"],)).fetchone()[0]
-                cover = c.execute(f"SELECT id FROM assets WHERE {cond} AND hidden=0 AND deleted=0 AND shared=0 "
+                cover = c.execute(f"SELECT id FROM assets WHERE {cond} AND {VISIBLE} "
                                   f"ORDER BY created DESC LIMIT 1").fetchone()
                 c.execute("UPDATE albums SET count=?, cover_id=? WHERE id=?",
                           (count, cover[0] if cover else None, row["id"]))
@@ -480,7 +509,7 @@ class LibraryIndex:
 
     # ---- reading -------------------------------------------------------
     def summary(self) -> dict[str, Any]:
-        base = "FROM assets WHERE hidden=0 AND deleted=0 AND shared=0"
+        base = f"FROM assets WHERE {VISIBLE}"
         totals = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b, "
                              f"SUM(kind='photo') p, SUM(kind='video') v, SUM(subtype='live') l, "
                              f"SUM({KIND_SQL['screenshot']}) s {base}")
@@ -524,13 +553,13 @@ class LibraryIndex:
             if album and album["kind"] == "shared":
                 where.append("deleted=0")
             elif not (album and album["kind"] == "smart" and album["name"] in SPECIAL_SCOPES):
-                where.append("hidden=0 AND deleted=0 AND shared=0")
+                where.append(VISIBLE)
         elif scope == "hidden":
             where.append("hidden=1 AND deleted=0")  # deleted ones are in Recently Deleted only, as in Photos
         elif scope == "deleted":
             where.append("deleted=1")
         else:
-            where.append("hidden=0 AND deleted=0 AND shared=0")
+            where.append(VISIBLE)
         # kind is one filter or a comma-separated mix ("video,favorite"): an item shows when it
         # matches any of them.
         parts = [KIND_SQL[k] for k in dict.fromkeys(str(kind or "all").split(",")) if k in KIND_SQL]
@@ -601,7 +630,7 @@ class LibraryIndex:
     def fresh_summary(self) -> dict[str, Any]:
         """Library items not yet on this PC, and when Astryx last saved a photo."""
         row = self.db.one(f"SELECT COUNT(*) n, COALESCE(SUM(size+extra_size),0) b FROM assets "
-                          f"WHERE hidden=0 AND deleted=0 AND shared=0 AND NOT ({ON_PC})")
+                          f"WHERE {VISIBLE} AND NOT ({ON_PC})")
         last = self.db.one("SELECT MAX(done_at) t, COUNT(*) n FROM ledger WHERE source='photo' AND variant='original'")
         return {"count": row["n"] or 0, "bytes": row["b"] or 0, "lastDownload": last["t"],
                 "everDownloaded": bool(last["n"])}
@@ -611,7 +640,7 @@ class LibraryIndex:
         # page always agree. (iCloud's own number is kept as "icloud": it can be stale or include
         # items already deleted.)
         special = ",".join(f"'{n}'" for n in SPECIAL_SCOPES)
-        visible = f"(a.kind='smart' AND a.name IN ({special})) OR (s.hidden=0 AND s.deleted=0)"
+        visible = f"(a.kind='smart' AND a.name IN ({special})) OR (s.hidden=0 AND s.twin=0 AND s.deleted=0)"
         rows = self.db.query("SELECT a.id, a.name, a.kind, a.count AS icloud, a.cover_id, "
                              "(SELECT COUNT(*) FROM album_assets m JOIN assets s ON s.id=m.asset_id "
                              f" WHERE m.album_id=a.id AND ({visible})) AS n, "

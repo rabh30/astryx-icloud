@@ -137,6 +137,9 @@ class Database:
             if "shared" not in cols:
                 # Photos from albums other people share: shown in that album only, never in your Library.
                 self._conn.execute("ALTER TABLE assets ADD COLUMN shared INTEGER NOT NULL DEFAULT 0")
+            if "twin" not in cols:
+                # Another copy of something in Hidden (same original, its own record): kept out of view.
+                self._conn.execute("ALTER TABLE assets ADD COLUMN twin INTEGER NOT NULL DEFAULT 0")
             self.set_kv("schema_version", SCHEMA_VERSION)
 
     # ---- plumbing ------------------------------------------------------

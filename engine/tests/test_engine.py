@@ -921,3 +921,38 @@ def test_photos_filter_leaves_out_screenshots(synced):
     assert photos and shots and not photos & shots
     both = set(synced.library_ids("library", "photo,screenshot"))
     assert both == photos | shots
+
+
+def test_copies_of_hidden_items_stay_out_of_view(synced, monkeypatch):
+    """iCloud can hold a hidden photo twice: the copy outside Hidden has its own record."""
+    import dataclasses
+
+    backend = synced._backend
+    hidden = [a for a in backend._assets if a.hidden and not a.deleted][:6]
+    assert hidden
+    # Half share the original (a duplicate), half are the same file imported again.
+    copies = [dataclasses.replace(a, id=f"COPY{n}", hidden=False,
+                                  master_id=a.master_id if n % 2 == 0 else f"M-COPY{n}")
+              for n, a in enumerate(hidden)]
+    real_lib = backend.iter_library
+
+    def lib():
+        yield from real_lib()
+        yield from copies
+
+    monkeypatch.setattr(backend, "iter_library", lib)
+    monkeypatch.setattr(backend, "count_library", lambda: sum(1 for _ in lib()))
+    _sync(synced, "full")
+    ids = {c.id for c in copies}
+    for kind in ("all", "photo", "video", "screenshot", "favorite", "live"):
+        assert not ids & set(synced.index.asset_ids("library", kind)), kind
+    for album in synced.db.query("SELECT id FROM albums WHERE name NOT IN ('Hidden','Recently Deleted')"):
+        assert not ids & set(synced.index.asset_ids(f"album:{album['id']}")), album["id"]
+    assert not ids & set(synced.index.asset_ids("hidden"))  # Hidden shows each item once
+    assert {a.id for a in hidden} <= set(synced.index.asset_ids("hidden"))
+    assert synced.index.summary()["count"] == len(synced.index.asset_ids("library"))
+    # Unhidden in iCloud: the copies come back with it.
+    with synced.db.tx() as c:
+        c.executemany("UPDATE assets SET hidden=0 WHERE id=?", [(a.id,) for a in hidden])
+    synced.index.mark_twins()
+    assert ids <= set(synced.index.asset_ids("library"))
