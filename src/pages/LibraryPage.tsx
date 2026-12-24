@@ -1,5 +1,5 @@
 /** Library, album, Hidden and Recently Deleted: one grid with different scopes. */
-import { Aperture, CloudDownload, Fingerprint, FolderMinus, Heart, Image, Images, Lock, RefreshCw, Search, Smartphone, Video, ZoomIn, ZoomOut } from "lucide-react";
+import { Aperture, ArrowDownWideNarrow, CalendarDays, CloudDownload, Fingerprint, FolderMinus, Heart, Image, Images, Lock, RefreshCw, Search, Smartphone, Video, ZoomIn, ZoomOut } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Empty, Segmented } from "../components/ui";
@@ -23,7 +23,7 @@ const FILTERS = [
 ];
 
 /** What each page was showing, so coming back to it shows the same thing (for as long as Astryx is open). */
-const VIEWS = new Map<string, { picks: string[]; fresh: boolean; query: string }>();
+const VIEWS = new Map<string, { picks: string[]; fresh: boolean; query: string; sort: "date" | "size" }>();
 
 export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpYear?: number; onlyNew?: boolean }) {
   const albums = useApp((s) => s.albums);
@@ -44,6 +44,7 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
   const [fresh, setFresh] = useState(saved?.fresh ?? !!onlyNew);
   const [search, setSearch] = useState(saved?.query.trim() ?? "");
   const [query, setQuery] = useState(saved?.query ?? "");
+  const [sort, setSort] = useState<"date" | "size">(saved?.sort ?? "date");
   const [zoom, setZoom] = useState(() => Number(localStorage.getItem("astryx.zoom") ?? 1));
   const [visibleYm, setVisibleYm] = useState<number | null>(null);
   const [totals, setTotals] = useState<{ count: number; bytes: number; sections: Section[] } | null>(null);
@@ -56,7 +57,7 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
     return () => window.clearTimeout(t);
   }, [query]);
   // Each page gets its own instance (keyed in App), so this always saves under the right page.
-  useEffect(() => { if (!onlyNew) VIEWS.set(scope, { picks, fresh, query }); }, [scope, onlyNew, picks, fresh, query]);
+  useEffect(() => { if (!onlyNew) VIEWS.set(scope, { picks, fresh, query, sort }); }, [scope, onlyNew, picks, fresh, query, sort]);
 
   const version = useApp((s) => s.libraryVersion);
   useEffect(() => {
@@ -204,6 +205,12 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
           <span className="sr-only">Search by file name</span>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search file names" />
         </label>
+        <Segmented label="Sort by" value={sort} onChange={(v) => setSort(v as "date" | "size")}
+          options={[
+            { value: "date", label: <span className="sort-opt" title="Sort by date, newest at the bottom"><CalendarDays aria-hidden size={15} />Date</span> },
+            { value: "size", label: <span className="sort-opt" title="Sort by size, largest first"><ArrowDownWideNarrow aria-hidden size={15} />Size</span> },
+          ]}
+        />
         <Segmented
           label="Thumbnail size" value={String(zoom)} onChange={(v) => setZoom(Number(v))}
           options={SIZES.map((_, i) => ({ value: String(i), label: i === 0 ? <ZoomOut aria-label="Smallest" size={15} /> : i === SIZES.length - 1 ? <ZoomIn aria-label="Largest" size={15} /> : <span aria-label={`Size ${i + 1}`} className="dot-size" style={{ width: 5 + i * 3, height: 5 + i * 3 }} /> }))}
@@ -211,8 +218,8 @@ export function LibraryPage({ scope, jumpYear, onlyNew }: { scope: string; jumpY
       </div>
 
       <div className="grid-wrap">
-        <PhotoGrid scope={scope} kind={kind} search={search} fresh={fresh} tile={SIZES[zoom] ?? 136} onVisibleYm={setVisibleYm} handleRef={grid} />
-        {years.length > 1 && (
+        <PhotoGrid scope={scope} kind={kind} search={search} fresh={fresh} sort={sort} tile={SIZES[zoom] ?? 136} onVisibleYm={setVisibleYm} handleRef={grid} />
+        {years.length > 1 && sort === "date" && (
           <nav className="scrubber" aria-label="Jump to year">
             {years.map(([y, ym]) => (
               <button key={y} className="scrub-year" data-current={visibleYm != null && Math.floor(visibleYm / 100) === y}

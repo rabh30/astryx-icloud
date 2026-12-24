@@ -225,12 +225,13 @@ class Engine:
         return {"ok": True}
 
     def library_timeline(self, scope: str = "library", kind: str = "all", search: str = "",
-                         fresh: bool = False, order: str = "desc") -> dict[str, Any]:
-        return self.index.timeline(scope, kind, search, fresh, order)
+                         fresh: bool = False, order: str = "desc", sort: str = "date") -> dict[str, Any]:
+        return self.index.timeline(scope, kind, search, fresh, order, sort)
 
     def library_assets(self, scope: str = "library", kind: str = "all", offset: int = 0, limit: int = 300,
-                       search: str = "", fresh: bool = False, order: str = "desc") -> dict[str, Any]:
-        return self.index.assets(scope, kind, offset, min(int(limit), 2000), search=search, fresh=fresh, order=order)
+                       search: str = "", fresh: bool = False, order: str = "desc", sort: str = "date") -> dict[str, Any]:
+        return self.index.assets(scope, kind, offset, min(int(limit), 2000), search=search, fresh=fresh, order=order,
+                                 sort=sort)
 
     def library_ids(self, scope: str = "library", kind: str = "all", year: int | None = None,
                     ym: int | None = None, fresh: bool = False, search: str = "") -> list[str]:

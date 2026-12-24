@@ -34,8 +34,8 @@ export interface GridHandle {
   scrollToYm: (ym: number) => void;
 }
 
-export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleYm, handleRef, emptyText }: {
-  scope: Scope; kind: string; search: string; fresh?: boolean; tile: number;
+export function PhotoGrid({ scope, kind, search, fresh = false, sort = "date", tile, onVisibleYm, handleRef, emptyText }: {
+  scope: Scope; kind: string; search: string; fresh?: boolean; sort?: "date" | "size"; tile: number;
   onVisibleYm?: (ym: number | null) => void;
   handleRef?: React.MutableRefObject<GridHandle | null>;
   emptyText?: string;
@@ -70,7 +70,8 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
   };
 
   // Timeline (section list) for this view.
-  const key = `${scope}|${kind}|${search}|${fresh}`;
+  const key = `${scope}|${kind}|${search}|${fresh}|${sort}`;
+  const bySize = sort === "size";
   const keyRef = useRef(key);
   useEffect(() => {
     let live = true;
@@ -78,20 +79,22 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
       keyRef.current = key;
       pages.current.clear();
       setSections(null);
-      toBottom.current = true;
+      toBottom.current = !bySize;
+      // Biggest first starts at the top.
+      if (bySize && scrollRef.current) scrollRef.current.scrollTop = 0;
     }
     gen.current += 1;
-    call<{ sections: Section[] }>("library.timeline", { scope, kind, search, fresh, order: "asc" })
+    call<{ sections: Section[] }>("library.timeline", { scope, kind, search, fresh, order: "asc", sort })
       .then((r) => {
         if (!live) return;
-        if (atBottom()) toBottom.current = true;
+        if (!bySize && atBottom()) toBottom.current = true;
         setSections(r.sections);
       })
       .catch(() => live && setSections([]));
     return () => {
       live = false;
     };
-  }, [key, scope, kind, search, fresh, version]);
+  }, [key, scope, kind, search, fresh, sort, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -142,7 +145,7 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const onScroll = () => { pinned.current = atBottom(); };
+    const onScroll = () => { pinned.current = keyRef.current.endsWith("|date") && atBottom(); };
     const onIntent = () => { toBottom.current = false; };
     el.addEventListener("scroll", onScroll, { passive: true });
     el.addEventListener("wheel", onIntent, { passive: true });
@@ -156,7 +159,7 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
     };
   }, []);
   useLayoutEffect(() => {
-    if (!rows.length || !width || !(toBottom.current || pinned.current)) return;
+    if (bySize || !rows.length || !width || !(toBottom.current || pinned.current)) return;
     const el = scrollRef.current;
     if (!el) return;
     const settle = () => { el.scrollTop = el.scrollHeight; pinned.current = true; };
@@ -165,7 +168,7 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
     const a = requestAnimationFrame(() => { settle(); requestAnimationFrame(settle); });
     const t = window.setTimeout(() => { if (toBottom.current) settle(); toBottom.current = false; }, 400);
     return () => { cancelAnimationFrame(a); window.clearTimeout(t); };
-  }, [rows, width, virt]);
+  }, [rows, width, virt, bySize]);
 
   const items = virt.getVirtualItems();
 
@@ -176,7 +179,7 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
       if ((have && have.gen === gen.current) || loading.current.has(p)) continue;
       loading.current.add(p);
       const g = gen.current;
-      call<{ items: AssetItem[] }>("library.assets", { scope, kind, search, fresh, offset: p * PAGE, limit: PAGE, order: "asc" })
+      call<{ items: AssetItem[] }>("library.assets", { scope, kind, search, fresh, offset: p * PAGE, limit: PAGE, order: "asc", sort })
         .then((r) => {
           if (keyRef.current !== key) return;
           pages.current.set(p, { gen: g, items: r.items });
@@ -184,7 +187,7 @@ export function PhotoGrid({ scope, kind, search, fresh = false, tile, onVisibleY
         })
         .finally(() => loading.current.delete(p));
     }
-  }, [scope, kind, search, fresh, key]);
+  }, [scope, kind, search, fresh, sort, key]);
 
   useEffect(() => {
     if (!items.length || !rows.length) return;
@@ -477,7 +480,7 @@ function MonthHeader({ section, scope, kind, search, fresh, itemAt, start }: {
   return (
     <>
       <div>
-        <h2 className="month-title">{ymLabel(section.ym)}</h2>
+        <h2 className="month-title">{section.ym ? ymLabel(section.ym) : "Largest first"}</h2>
         <div className="month-meta faint num">
           {plural(section.count, "item")}, {bytes(section.bytes)}
           {section.onPc > 0 && (
@@ -488,7 +491,7 @@ function MonthHeader({ section, scope, kind, search, fresh, itemAt, start }: {
           )}
         </div>
       </div>
-      <button
+      {section.ym > 0 && <button
         className="btn btn-sm btn-quiet month-select" aria-pressed={on} disabled={busy}
         onClick={async () => {
           setBusy(true);
@@ -497,7 +500,7 @@ function MonthHeader({ section, scope, kind, search, fresh, itemAt, start }: {
       >
         <Check3 on={on} partial={partial} plain />
         {on ? "Selected" : "Select month"}
-      </button>
+      </button>}
     </>
   );
 }

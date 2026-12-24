@@ -903,3 +903,11 @@ def test_shared_albums_show_their_photos_but_never_in_your_library(synced, tmp_p
     assert check["count"] == 0 and check["sharedByOthers"] == 24
     snap = wait_job(synced, run_job(synced, {"photos": {"albums": [sid]}}, tmp_path / "out"))
     assert snap["status"] == "done" and snap["failedItems"] == 0
+
+
+def test_sort_by_size_lists_biggest_first(synced):
+    t = synced.library_timeline("library", "all", sort="size")
+    assert len(t["sections"]) == 1 and t["count"] == synced.index.summary()["count"]
+    items = synced.library_assets("library", "all", 0, 500, sort="size")["items"]
+    sizes = [i["size"] for i in items]
+    assert sizes == sorted(sizes, reverse=True)

@@ -547,9 +547,14 @@ class LibraryIndex:
         return " AND ".join(where) or "1=1", params
 
     def timeline(self, scope: str = "library", kind: str = "all", search: str = "",
-                 fresh: bool = False, order: str = "desc") -> dict[str, Any]:
-        """Months with photos. order "asc" is oldest first, as the grid shows them (newest at the bottom)."""
+                 fresh: bool = False, order: str = "desc", sort: str = "date") -> dict[str, Any]:
+        """Months with photos. order "asc" is oldest first, as the grid shows them (newest at the bottom).
+        sort "size" gives one section, biggest first, instead of months."""
         where, params = self._scope_sql(scope, kind, search=search, fresh=fresh)
+        if sort == "size":
+            r = self.db.one(f"SELECT COUNT(*) n, SUM(size+extra_size) b, SUM({ON_PC}) d FROM assets WHERE {where}", params)
+            sections = [{"ym": 0, "count": r["n"], "bytes": r["b"] or 0, "onPc": r["d"] or 0}] if r and r["n"] else []
+            return {"sections": sections, "count": r["n"] if r else 0, "bytes": (r["b"] or 0) if r else 0}
         direction = "ASC" if order == "asc" else "DESC"
         rows = self.db.query(f"SELECT ym, COUNT(*) n, SUM(size+extra_size) b, SUM({ON_PC}) d FROM assets "
                              f"WHERE {where} GROUP BY ym ORDER BY ym {direction}", params)
@@ -559,9 +564,12 @@ class LibraryIndex:
 
     def assets(self, scope: str = "library", kind: str = "all", offset: int = 0, limit: int = 300,
                year: int | None = None, ym: int | None = None, search: str = "",
-               fresh: bool = False, order: str = "desc") -> dict[str, Any]:
+               fresh: bool = False, order: str = "desc", sort: str = "date") -> dict[str, Any]:
         where, params = self._scope_sql(scope, kind, year, ym, search, fresh)
-        sort = "created ASC, id ASC" if order == "asc" else "created DESC, id"
+        if sort == "size":
+            sort = "(size+extra_size) DESC, id"
+        else:
+            sort = "created ASC, id ASC" if order == "asc" else "created DESC, id"
         rows = self.db.query(
             f"SELECT id, filename, kind, subtype, size, extra_size, created, ym, width, height, duration, favorite, "
             f"deleted, added FROM assets WHERE {where} ORDER BY {sort} LIMIT ? OFFSET ?",
