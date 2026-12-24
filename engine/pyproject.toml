@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "astryx-engine"
-version = "1.15.2"
+version = "1.15.3"
 description = "Download engine for Astryx: indexes an iCloud library and downloads it in original quality."
 requires-python = ">=3.12"
 dependencies = [

@@ -55,6 +55,14 @@ def resources_json(asset: Asset) -> str:
                        for k, r in asset.resources.items()})
 
 
+def _checksum(raw: str | None) -> str | None:
+    """The original file's content fingerprint, the same for every copy of the same file."""
+    try:
+        return (json.loads(raw or "{}").get("original") or {}).get("checksum") or None
+    except (ValueError, AttributeError):
+        return None
+
+
 def resources_from(raw: str | None) -> dict[str, Resource]:
     out: dict[str, Resource] = {}
     for key, value in json.loads(raw or "{}").items():
@@ -178,6 +186,10 @@ class LibraryIndex:
         started = time.time()
         try:
             backend = self.backend
+            # Hidden and Recently Deleted first, every time: iCloud's recently-added list (the quick
+            # check) includes hidden items, so the marks must be right before anything is shown, and
+            # must not depend on a long full read finishing.
+            self._refresh_marks()
             if self.state.get("mode") == "quick":
                 if self._quick(backend, started):
                     self._repair_marks_once()
@@ -315,6 +327,19 @@ class LibraryIndex:
                 c.executemany(f"UPDATE assets SET {flag}=0 WHERE id=?", [(i,) for i in marked - ids])
                 c.executemany(f"UPDATE assets SET {flag}=1 WHERE id=?", [(i,) for i in ids - marked])
 
+    def _refresh_marks(self) -> None:
+        for scope in ("hidden", "deleted"):
+            if self._cancel.is_set():
+                raise InterruptedError
+            album = self._album_for(scope)
+            if album is None:
+                continue  # never read yet: the full read below reads them
+            with self._album_lock:
+                if album["id"] in self._album_busy:
+                    continue
+                self._album_busy.add(album["id"])
+            self._refresh_album(scope, dict(album))
+
     def _repair_marks_once(self) -> None:
         """1.10.1 to 1.11.0 cleared Hidden marks wrongly. Read Hidden and Recently Deleted again, once."""
         if self.db.get_kv("library.marksFixed"):
@@ -445,14 +470,17 @@ class LibraryIndex:
         iCloud can hold the same photo more than once (a duplicate, or an import of the same
         file): each copy has its own record, and hiding one leaves the others in the library.
         A copy is the same original (same master record), or the same file name, size and date."""
-        hidden = self.db.query("SELECT master_id, filename, size, created FROM assets WHERE hidden=1")
+        cols = "id, master_id, filename, size, created, resources"
+        hidden = self.db.query(f"SELECT {cols} FROM assets WHERE hidden=1")
         masters = {r["master_id"] for r in hidden if r["master_id"]}
         keys = {(str(r["filename"] or "").lower(), r["size"], r["created"]) for r in hidden if r["size"]}
+        sums = {s for s in (_checksum(r["resources"]) for r in hidden) if s}
         twins: list[str] = []
         if hidden:
-            for r in self.db.query("SELECT id, master_id, filename, size, created FROM assets WHERE hidden=0"):
+            for r in self.db.query(f"SELECT {cols} FROM assets WHERE hidden=0"):
                 if (r["master_id"] and r["master_id"] in masters) or \
-                        (r["size"] and (str(r["filename"] or "").lower(), r["size"], r["created"]) in keys):
+                        (r["size"] and (str(r["filename"] or "").lower(), r["size"], r["created"]) in keys) or \
+                        (sums and _checksum(r["resources"]) in sums):
                     twins.append(r["id"])
         with self.db.tx() as c:
             c.execute("UPDATE assets SET twin=0 WHERE twin=1")

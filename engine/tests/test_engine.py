@@ -956,3 +956,34 @@ def test_copies_of_hidden_items_stay_out_of_view(synced, monkeypatch):
         c.executemany("UPDATE assets SET hidden=0 WHERE id=?", [(a.id,) for a in hidden])
     synced.index.mark_twins()
     assert ids <= set(synced.index.asset_ids("library"))
+
+
+def test_new_hidden_items_from_the_recent_list_never_show(synced, monkeypatch):
+    """iCloud's recently-added list includes hidden items. A new one must not show, even when the
+    full read that would follow fails part way."""
+    import dataclasses
+    from astryx_engine.backends.base import BackendError
+
+    backend = synced._backend
+    hidden = [a for a in backend._assets if a.hidden and not a.deleted][:5]
+    ids = [a.id for a in hidden]
+    q = ",".join("?" * len(ids))
+    with synced.db.tx() as c:  # never seen before
+        c.execute(f"DELETE FROM assets WHERE id IN ({q})", ids)
+    plain = [dataclasses.replace(a, hidden=False) for a in hidden]
+    real_recent = backend.iter_recent
+
+    def recent():
+        yield from plain
+        yield from real_recent()
+
+    def broken():
+        raise BackendError("network", "Lost the connection.")
+        yield  # noqa
+
+    monkeypatch.setattr(backend, "iter_recent", recent)
+    monkeypatch.setattr(backend, "iter_library", broken)
+    synced.library_sync("quick")
+    wait_for(lambda: not synced.index.state["running"], 60)
+    assert not set(ids) & set(synced.index.asset_ids("library"))
+    assert set(ids) <= set(synced.index.asset_ids("hidden"))
