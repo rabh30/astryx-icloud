@@ -913,3 +913,11 @@ def test_sort_by_size_lists_biggest_first(synced):
     assert sizes == sorted(sizes, reverse=True)
     small = [i["size"] for i in synced.library_assets("library", "all", 0, 500, sort="size-asc")["items"]]
     assert small == sorted(small) and small[0] <= sizes[-1]
+
+
+def test_photos_filter_leaves_out_screenshots(synced):
+    photos = set(synced.library_ids("library", "photo"))
+    shots = set(synced.library_ids("library", "screenshot"))
+    assert photos and shots and not photos & shots
+    both = set(synced.library_ids("library", "photo,screenshot"))
+    assert both == photos | shots

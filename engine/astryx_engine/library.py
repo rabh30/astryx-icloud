@@ -28,7 +28,7 @@ SPECIAL_SCOPES = {"Hidden": "hidden", "Recently Deleted": "deleted"}
 # The Library's filters. Screenshots also go by Apple's Screenshots album, since the main list
 # doesn't say which items are screenshots.
 KIND_SQL = {
-    "photo": "kind='photo'",
+    "photo": "kind='photo'",  # screenshots are taken out below: they have their own filter
     "video": "kind='video'",
     "live": "subtype='live'",
     "favorite": "(favorite=1 OR id IN (SELECT m.asset_id FROM album_assets m JOIN albums a "
@@ -38,6 +38,7 @@ KIND_SQL = {
     "noalbum": "id NOT IN (SELECT m.asset_id FROM album_assets m JOIN albums a ON a.id=m.album_id "
                "WHERE a.kind='user')",
 }
+KIND_SQL["photo"] = f"(kind='photo' AND NOT {KIND_SQL['screenshot']})"
 # An asset counts as "on this PC" once its original has been saved by Astryx.
 ON_PC = "id IN (SELECT ref FROM ledger WHERE source='photo' AND variant='original')"
 
