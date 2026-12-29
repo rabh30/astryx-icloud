@@ -533,6 +533,7 @@ const Tile = memo(function Tile({ item, index, size, picked, onPick, showSize }:
       data-selected={picked}
       aria-selected={picked}
       data-status={status.state ?? undefined}
+      data-badged={Boolean(status.state || item.fav || Sub || item.kind === "video")}
       aria-label={`${item.name}, ${item.kind === "video" ? "video, " : ""}${bytes(item.size)}${STATUS_LABEL[status.state ?? ""] ?? ""}${picked ? ", selected" : ""}`}
       style={{ width: size, height: size, ["--ph" as string]: `hsl(${hue} 30% 50% / 0.18)` }}
       onClick={(e) => onPick(index, item, e.shiftKey)}

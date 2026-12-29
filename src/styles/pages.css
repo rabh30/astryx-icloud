@@ -30,21 +30,34 @@
   contain: strict;
 }
 .tile:focus-visible { outline-offset: 2px; }
+/* A hairline edge so light photos don't melt into the page. */
+.tile::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+[data-mode="light"] .tile::before { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
 .tile-media { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; transition: transform var(--t-med) var(--ease-spring), border-radius var(--t-med); }
 .tile-media[data-picked="true"] { transform: scale(0.86); border-radius: calc(var(--tile-r) + 4px); }
 [data-theme="swiss"] .tile-media[data-picked="true"] { border-radius: 0; }
 .tile img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.04); transition: opacity 360ms var(--ease-out), transform 520ms var(--ease-out); }
 .tile img[data-loaded="true"] { opacity: 1; transform: none; }
+.tile:hover img[data-loaded="true"] { transform: scale(1.035); }
 .tile-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(0, 0, 0, 0.28), transparent 34%, transparent 70%, rgba(0, 0, 0, 0.35)); opacity: 0; transition: opacity var(--t-fast); }
+/* Just enough shade under the corner badges to read them, only where there are any. */
+.tile[data-badged="true"] .tile-media::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 38%;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.32), transparent); pointer-events: none; }
 .tile:hover .tile-shade, .tile[data-selected="true"] .tile-shade { opacity: 1; }
 .tile[data-selected="true"] { background: var(--accent-soft); }
 .tile-check { position: absolute; left: 7px; top: 7px; opacity: 0; transition: opacity var(--t-fast); }
 .tile:hover .tile-check, .tile[data-selected="true"] .tile-check, .tile:focus-visible .tile-check { opacity: 1; }
-.tile-badges { position: absolute; right: 6px; bottom: 5px; left: 6px; display: flex; justify-content: flex-end; align-items: center; gap: 5px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); pointer-events: none; }
-.tile-badges svg { width: 14px; height: 14px; }
+.tile-badges { position: absolute; right: 6px; bottom: 6px; left: 6px; display: flex; justify-content: flex-end; align-items: center; gap: 5px; color: #fff; pointer-events: none; }
+.tile-badges svg { width: 13px; height: 13px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)); }
 .tile-badges .fav { margin-right: auto; fill: #fff; }
-.tile-badges .dur { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; }
-.tile-badges .dur svg { width: 10px; height: 10px; fill: #fff; }
+.tile-badges .dur {
+  display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px 0 6px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 650; letter-spacing: 0.01em; font-variant-numeric: tabular-nums;
+  background: rgba(10, 10, 14, 0.42); backdrop-filter: blur(8px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.tile-badges .dur svg { width: 8px; height: 8px; fill: #fff; filter: none; }
 
 .scrubber {
   width: 56px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
@@ -285,30 +298,20 @@
 .motion-note { font-size: 12.5px; color: var(--text-2); padding: 0 0 14px; }
 
 /* ---- download status on tiles ------------------------------------------
-   On this PC: the photo fades back and a green check sits in the corner, so
-   what's still left to download stands out across a month. Hovering, focusing
-   or selecting brings it back to full strength. */
-/* A solid veil (not transparency), so the theme's moving background never shows through. */
-:root { --fade-veil: rgba(255, 255, 255, 0.52); }
-[data-mode="dark"] { --fade-veil: rgba(8, 8, 12, 0.5); }
-.tile-media::after { content: ""; position: absolute; inset: 0; background: var(--fade-veil); opacity: 0; pointer-events: none; transition: opacity var(--t-med); }
-.tile[data-status="done"] .tile-media::after { opacity: 1; }
-.tile[data-status="done"] .tile-media img { filter: saturate(0.4); transition: opacity 360ms var(--ease-out), transform 520ms var(--ease-out), filter var(--t-med); }
-.tile[data-status="done"]:hover .tile-media::after, .tile[data-status="done"]:focus-visible .tile-media::after,
-.tile[data-status="done"][data-selected="true"] .tile-media::after { opacity: 0; }
-.tile[data-status="done"]:hover .tile-media img, .tile[data-status="done"]:focus-visible .tile-media img,
-.tile[data-status="done"][data-selected="true"] .tile-media img { filter: none; }
+   A photo on this PC keeps its full colour: a small check in the corner is
+   the only sign. ("Not on this PC" shows what's still left.) */
 .tile-status {
-  position: absolute; left: 6px; bottom: 5px; width: 17px; height: 17px; border-radius: 50%;
+  position: absolute; left: 6px; bottom: 6px; width: 18px; height: 18px; border-radius: 50%;
   display: grid; place-items: center; color: #fff; pointer-events: none;
-  background: rgba(15, 15, 20, 0.62); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  background: rgba(10, 10, 14, 0.42); backdrop-filter: blur(8px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   animation: status-in 260ms var(--ease-spring) both;
 }
 .tile-status svg { width: 10px; height: 10px; }
 /* The status sits bottom left, so the favourite heart moves over to make room. */
-.tile:has(.tile-status) .tile-badges { left: 28px; }
-.tile-status[data-state="done"] { background: #059669; }
-.tile-status[data-state="failed"] { background: #e11d48; }
+.tile:has(.tile-status) .tile-badges { left: 30px; }
+.tile-status[data-state="done"] { color: #6ee7b7; }
+.tile-status[data-state="failed"] { background: rgba(225, 29, 72, 0.85); }
 .tile-status[data-state="downloading"] svg { width: 15px; height: 15px; transform: rotate(-90deg); }
 .tile-status .ring-track { fill: none; stroke: rgba(255, 255, 255, 0.3); stroke-width: 2.6; }
 .tile-status .ring-fill { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; transition: stroke-dashoffset 300ms linear; }
