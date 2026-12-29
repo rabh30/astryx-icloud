@@ -39,6 +39,6 @@ hr.rule-wipe { display: none; }
   .ov-hero, .xfer-grid, .extras-grid { grid-template-columns: 1fr; }
   .theme-grid { grid-template-columns: repeat(2, 1fr); }
   .mode-grid { grid-template-columns: repeat(3, 1fr); }
-  .settings-layout { grid-template-columns: 1fr; }
-  .settings-nav { display: none; }
+  .settings-layout { grid-template-columns: 1fr; gap: 16px; }
+  .settings-nav { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px; }
 }

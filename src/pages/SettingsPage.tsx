@@ -1,6 +1,6 @@
 import { Check, Download, FolderOpen, Loader2, LogOut, Monitor, Moon, RefreshCw, RotateCw, Sun } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog, Segmented, Switch } from "../components/ui";
 import { call } from "../lib/engine";
 import { bytes, maskId, relative } from "../lib/format";
@@ -23,25 +23,29 @@ const SECTIONS = [
   { id: "about", label: "About" },
 ];
 
+/** Which section is open: each one is its own page, not a stop on one long scroll. */
+const Open = createContext("appearance");
+// Older links ("updates") open the section that holds them now.
+const ALIAS: Record<string, string> = { updates: "about" };
+const pick = (id?: string) => {
+  const x = id ? ALIAS[id] ?? id : "";
+  return SECTIONS.some((s) => s.id === x) ? x : lastSection;
+};
+let lastSection = "appearance";
+
 export function SettingsPage({ section }: { section?: string }) {
   const settings = useApp((s) => s.settings);
   const set = useApp((s) => s.setSettings);
-  const [current, setCurrent] = useState(section ?? "appearance");
+  const [current, setCurrent] = useState(() => pick(section));
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (section) document.getElementById(`set-${section}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (section) setCurrent(pick(section));
   }, [section]);
   useEffect(() => {
-    const root = scroller.current;
-    if (!root) return;
-    const io = new IntersectionObserver((entries) => {
-      const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (top) setCurrent(top.target.id.replace("set-", ""));
-    }, { root, rootMargin: "0px 0px -70% 0px" });
-    root.querySelectorAll("section[id^=set-]").forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
+    lastSection = current;
+    scroller.current?.scrollTo({ top: 0 });
+  }, [current]);
 
   if (!settings) return null;
   const s = settings;
@@ -53,12 +57,13 @@ export function SettingsPage({ section }: { section?: string }) {
         <div className="settings-layout">
           <nav className="settings-nav" aria-label="Settings sections">
             {SECTIONS.map((x) => (
-              <button key={x.id} aria-current={current === x.id} onClick={() => document.getElementById(`set-${x.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+              <button key={x.id} aria-current={current === x.id} onClick={() => setCurrent(x.id)}>
                 {x.label}
               </button>
             ))}
           </nav>
-          <div>
+          <Open.Provider value={current}>
+          <motion.div key={current} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
             <Card id="appearance" title="Appearance">
               <ThemePicker theme={s.theme} onPick={(theme, e) => withThemeTransition(() => void set({ theme }), { x: e.clientX, y: e.clientY })} />
               <Row t="Light or dark" d="Every theme has both. System follows Windows.">
@@ -161,11 +166,12 @@ export function SettingsPage({ section }: { section?: string }) {
 
             <AccountCard />
 
-            <Card id="updates" title="Updates and about">
+            <Card id="about" title="Updates and about">
               <UpdatesPanel />
               <About />
             </Card>
-          </div>
+          </motion.div>
+          </Open.Provider>
         </div>
       </div>
     </div>
@@ -204,6 +210,7 @@ function ReadingPicker({ value, onPick }: { value: ReadingStyle; onPick: (v: Rea
 }
 
 function Card({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  if (useContext(Open) !== id) return null;
   return (
     <section id={`set-${id}`} className="panel set-card" aria-labelledby={`h-${id}`} style={{ scrollMarginTop: 12 }}>
       <h2 className="set-card-title" id={`h-${id}`}>{title}</h2>
