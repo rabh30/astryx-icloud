@@ -75,6 +75,13 @@ function Finished({ job }: { job: JobSnapshot }) {
         {job.title}: {num(job.doneItems - job.skippedItems)} files downloaded{job.skippedItems ? `, ${num(job.skippedItems)} already there` : ""}
         {job.failedItems ? `, ${num(job.failedItems)} couldn’t be downloaded` : ""}. {bytes(job.doneBytes)} in {duration(job.elapsed)}.
       </p>
+      <button className="saved-to" onClick={() => void openFolder(job.dest)} title="Open in File Explorer">
+        <FolderOpen aria-hidden />
+        <span className="saved-to-text">
+          <span className="small faint">Saved to</span>
+          <span className="saved-to-path">{job.dest}</span>
+        </span>
+      </button>
       <div className="row" style={{ marginTop: 20, flexWrap: "wrap" }}>
         <button className="btn btn-primary btn-lg" onClick={() => void openFolder(job.dest)}><FolderOpen aria-hidden /> Open folder</button>
         {job.failedItems > 0 && <button className="btn btn-lg" onClick={() => void call("jobs.retryFailed", { id: job.id })}><RotateCcw aria-hidden /> Retry failed</button>}

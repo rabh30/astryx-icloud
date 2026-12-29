@@ -39,16 +39,26 @@ export async function pickSaveFile(name: string): Promise<string | null> {
   return save({ defaultPath: name, filters: [{ name: "CSV", extensions: ["csv"] }] });
 }
 
-export async function openFolder(path: string) {
-  if (!isTauri) return;
-  const { openPath } = await import("@tauri-apps/plugin-opener");
-  await openPath(path).catch(() => {});
+async function showInExplorer(path: string, select: boolean) {
+  if (!isTauri || !path) return;
+  try {
+    await invoke("show_in_explorer", { path, select });
+  } catch (e) {
+    const { useApp } = await import("../store/app");
+    useApp.getState().toast(String(e).includes("missing")
+      ? "That folder isn’t there any more. It may have been moved, renamed or be on a drive that isn’t plugged in."
+      : "Windows couldn’t open File Explorer. Try again.", "bad");
+  }
 }
 
+/** Open a folder in File Explorer (a file opens its folder with the file selected). */
+export async function openFolder(path: string) {
+  await showInExplorer(path, false);
+}
+
+/** Show a file selected in its folder. */
 export async function revealFile(path: string) {
-  if (!isTauri) return;
-  const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
-  await revealItemInDir(path).catch(() => {});
+  await showInExplorer(path, true);
 }
 
 export async function openUrl(url: string) {

@@ -381,3 +381,16 @@
 .scope-refresh-wrap:hover .scope-tip, .scope-refresh:focus-visible + .scope-tip { opacity: 1; }
 .scope-refresh[data-busy="true"] svg { animation: spin 900ms linear infinite; }
 @media (prefers-reduced-motion: reduce) { .scope-refresh[data-busy="true"] svg { animation: none; } }
+
+/* Where a finished download was saved: the whole row opens it in File Explorer. */
+.saved-to {
+  display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 14px;
+  width: 100%; max-width: 100%; text-align: left; border-radius: 12px;
+  background: var(--surface-2); border: 1px solid var(--line); color: inherit; cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.saved-to:hover { border-color: var(--accent); background: var(--accent-soft); }
+.saved-to:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.saved-to > svg { width: 20px; height: 20px; flex: none; color: var(--accent); }
+.saved-to-text { display: flex; flex-direction: column; min-width: 0; }
+.saved-to-path { font-weight: 600; overflow-wrap: anywhere; }

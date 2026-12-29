@@ -58,6 +58,27 @@ fn set_tray_tooltip(app: AppHandle, text: String) {
     }
 }
 
+/// Open a folder in File Explorer, or show a file selected in its folder. Explorer is started
+/// directly: the opener plugin only opens paths listed in its scope, and saved files can be anywhere.
+#[tauri::command]
+fn show_in_explorer(path: String, select: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let p = std::path::PathBuf::from(path.replace('/', "\\"));
+    if !p.exists() {
+        return Err("missing".into());
+    }
+    let arg = if select || p.is_file() {
+        format!("/select,\"{}\"", p.display())
+    } else {
+        format!("\"{}\"", p.display())
+    };
+    std::process::Command::new("explorer.exe")
+        .raw_arg(arg)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     engine::stop(&app);
@@ -103,6 +124,7 @@ pub fn run() {
             windows_hello,
             set_close_to_tray,
             set_tray_tooltip,
+            show_in_explorer,
             quit_app,
             updates::update_info,
             updates::set_auto_check,
